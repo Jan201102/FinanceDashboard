@@ -7,14 +7,14 @@ last column contains S (Soll, money out) or H (Haben, money in).
 
 from decimal import Decimal
 
-from finance_dashboard.backend.csv_statements import (
+from finance_dashboard.backend.adapters.csv_statements import (
     Row,
     parse_amount,
     parse_date,
     parse_table,
     require_euro,
 )
-from finance_dashboard.backend.statements import (
+from finance_dashboard.backend.domain.statements import (
     Balance,
     Statement,
     StatementTransaction,

@@ -15,11 +15,14 @@ Run from the project root. Use the virtual environment in `.venv`.
 
 ## Structure
 
-- `src/finance_dashboard/backend/`: transaction import, storage and analysis
+- `src/finance_dashboard/backend/domain/`: data classes and business rules, standard library only, no I/O
+- `src/finance_dashboard/backend/application/`: use cases and the interfaces they need (`ports.py`)
+- `src/finance_dashboard/backend/adapters/`: implementations of the interfaces (bank formats, storage)
 - `src/finance_dashboard/frontend/`: user interface
+- `src/finance_dashboard/composition.py`: creates the adapters and connects them
 - `tests/`: pytest tests
 
-The frontend may import from the backend, never the other way round.
+Imports point inward only: `frontend` and `adapters` → `application` → `domain`. The frontend never imports adapters, and the backend never imports the frontend or PySide6. `tests/test_architecture.py` checks this.
 
 ## Conventions
 
@@ -31,3 +34,5 @@ The frontend may import from the backend, never the other way round.
 
 - UI framework: PySide6 (Qt) with Qt Widgets.
 - Storage: for now, keep all data in human-readable `.csv` files. No database or binary formats. Exception: internal data of a categorization algorithm.
+- Data folder: `FinanceDashboard` in the user's local app data folder. The environment variable `FINANCE_DASHBOARD_DATA` overrides it, e.g. to try the app with made-up data.
+- Charts: Qt Charts. It is deprecated in favor of Qt Graphs, so use it in one module only.

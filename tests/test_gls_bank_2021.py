@@ -3,9 +3,9 @@ from decimal import Decimal
 
 import pytest
 
-from finance_dashboard.backend.formats import available_formats
-from finance_dashboard.backend.formats.gls_bank_2021 import FORMAT
-from finance_dashboard.backend.statements import (
+from finance_dashboard.backend.adapters.formats import available_formats
+from finance_dashboard.backend.adapters.formats.gls_bank_2021 import FORMAT
+from finance_dashboard.backend.domain.statements import (
     Balance,
     InvalidStatementError,
     StatementTransaction,

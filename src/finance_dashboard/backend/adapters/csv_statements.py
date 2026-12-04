@@ -7,7 +7,10 @@ from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
 
-from finance_dashboard.backend.statements import InvalidStatementError, StatementProblem
+from finance_dashboard.backend.domain.statements import (
+    InvalidStatementError,
+    StatementProblem,
+)
 
 AMOUNT_PATTERN = re.compile(r"-?(\d{1,3}(\.\d{3})+|\d+),\d{2}")
 

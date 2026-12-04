@@ -5,14 +5,14 @@ the balance after the booking. For card payments, the counterparty is the card
 processor (e.g. DZ BANK AG) and the shop is only named in the purpose.
 """
 
-from finance_dashboard.backend.csv_statements import (
+from finance_dashboard.backend.adapters.csv_statements import (
     Row,
     parse_amount,
     parse_date,
     parse_table,
     require_euro,
 )
-from finance_dashboard.backend.statements import (
+from finance_dashboard.backend.domain.statements import (
     Balance,
     InvalidStatementError,
     Statement,
@@ -86,7 +86,11 @@ def _parse_row(row: Row) -> tuple[str, StatementTransaction, Balance]:
 
 
 def _closing_balance(balances: list[Balance]) -> Balance | None:
-    """Return the latest balance. The bank lists the newest booking first."""
+    """Return the latest balance.
+
+    The bank lists the newest booking first. This is also assumed if all bookings
+    have the same date.
+    """
     if not balances:
         return None
     is_oldest_first = balances[0].date < balances[-1].date

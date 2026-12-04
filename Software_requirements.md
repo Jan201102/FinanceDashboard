@@ -9,6 +9,7 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 - **Category:** the label of a transaction. A category can have subcategories.
 - **Unassigned:** the state of a transaction without a category, shown as "Nicht zugeordnet".
 - **Own share:** the part of a group expense that the user pays for themselves.
+- **Refund:** an incoming payment that the user linked to the original purchase. Incoming payments without this link are never refunds.
 - **Own spending:** the full amount of a normal expense, or the own share of a group expense, less refunds.
 
 ## 1. General
@@ -56,9 +57,9 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 
 - **ANA-1** Every analysis can be limited to one account, several accounts or all accounts.
 - **ANA-2** The user can select a month or a year to analyze and switch to the previous or next one. This is how changes over time are shown in the first version.
-- **ANA-3** A pie chart shows own spending per category for the selected period, including unassigned spending.
+- **ANA-3** A pie chart shows own spending per category for the selected period, including unassigned spending. It shows main categories; clicking one shows its subcategories.
 - **ANA-4** Only own spending counts. Repayments from other people are not income.
-- **ANA-5** Refunds reduce the spending of their category. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
+- **ANA-5** The user can link an incoming payment to a purchase as a refund. It reduces the spending of the purchase's category in the month the refund is booked. The refunds of a purchase cannot exceed its amount. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
 - **ANA-6** Further chart types can be added in code without changing existing ones.
 
 ## 7. Envelope budgets (Umschlagmethode)
@@ -75,7 +76,7 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 - **GRP-2** The user can link an outgoing payment to a group and select the people who share it, including themselves.
 - **GRP-3** A shared payment is split equally between the selected people or by amounts entered per person. The shares must add up to the full amount.
 - **GRP-4** The user can link an incoming payment to a person and group as a repayment. One repayment can cover several expenses.
-- **GRP-5** For each group, the app shows how much each person still owes the user: their shares less their repayments.
+- **GRP-5** For each group, the app shows how much each person still owes the user: their shares less their repayments. A refund of a shared purchase reduces all shares in proportion.
 - **GRP-6** Expenses paid by someone else are not tracked, because they do not appear in the user's bank data. If the user pays their share back, that transfer is a normal expense.
 
 ## Not in the first version

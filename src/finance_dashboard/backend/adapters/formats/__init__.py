@@ -7,7 +7,7 @@ implementing StatementFormat. It is found automatically.
 import pkgutil
 from importlib import import_module
 
-from finance_dashboard.backend.statements import StatementFormat
+from finance_dashboard.backend.application.ports import StatementFormat
 
 
 def available_formats() -> list[StatementFormat]:

@@ -1,9 +1,8 @@
-"""Bank statement data and the interface that every bank format implements."""
+"""Content of a bank export and the reasons for rejecting one."""
 
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
-from typing import Protocol
 
 
 @dataclass(frozen=True)
@@ -25,6 +24,8 @@ class StatementTransaction:
 
 @dataclass(frozen=True)
 class Balance:
+    """Account balance after all transactions of the date known at the export."""
+
     amount: Decimal
     date: date
 
@@ -56,12 +57,3 @@ class InvalidStatementError(Exception):
                 for p in problems
             )
         )
-
-
-class StatementFormat(Protocol):
-    name: str
-    """Name shown to the user."""
-
-    def parse(self, content: bytes) -> Statement:
-        """Parse a whole file or raise InvalidStatementError with all problems."""
-        ...
