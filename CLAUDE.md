@@ -1,0 +1,27 @@
+# FinanceDashboard
+
+Desktop app to analyze personal finance transactions.
+
+## Commands
+
+Run from the project root. Use the virtual environment in `.venv`.
+
+- Install: `.venv/Scripts/python -m pip install -e ".[dev]"`
+- Test: `.venv/Scripts/python -m pytest`
+- Format: `.venv/Scripts/python -m black .` (also runs after Claude edits and on commit)
+
+## Structure
+
+- `src/finance_dashboard/backend/`: transaction import, storage and analysis
+- `src/finance_dashboard/frontend/`: user interface
+- `tests/`: pytest tests
+
+The frontend may import from the backend, never the other way round.
+
+## Conventions
+
+- Never commit real transaction data. Use made-up data in tests.
+
+## Decisions
+
+<!-- Record choices here as they are made, e.g. UI framework, storage, import formats. -->

@@ -1,0 +1,6 @@
+repos:
+  # Keep rev in sync with the black version pinned in pyproject.toml.
+  - repo: https://github.com/psf/black-pre-commit-mirror
+    rev: 26.10.1
+    hooks:
+      - id: black
