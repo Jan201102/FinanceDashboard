@@ -20,7 +20,15 @@ ALLOWED_LAYERS = {
     FRONTEND: {DOMAIN, APPLICATION, FRONTEND},
 }
 # Other modules the inner layers may use. Never add one that does I/O.
-INNER_LAYER_MODULES = {"collections", "dataclasses", "datetime", "decimal", "typing"}
+INNER_LAYER_MODULES = {
+    "collections",
+    "dataclasses",
+    "datetime",
+    "decimal",
+    "enum",
+    "typing",
+    "uuid",
+}
 COMPOSITION_FILES = {"__main__.py", "composition.py"}
 PACKAGE_FILES = {"__init__.py", "backend/__init__.py"}
 
@@ -97,3 +105,9 @@ def test_every_file_belongs_to_a_layer_or_the_composition_root():
 @pytest.mark.parametrize("file", sorted(PACKAGE_FILES))
 def test_package_file_imports_nothing(file):
     assert list(imported_names((ROOT / file).read_text("utf-8"))) == []
+
+
+def test_presenters_do_not_use_qt():
+    for file in (ROOT / "frontend" / "presenters").rglob("*.py"):
+        names = imported_names(file.read_text("utf-8"))
+        assert not [name for name in names if is_inside(name, "PySide6")], file

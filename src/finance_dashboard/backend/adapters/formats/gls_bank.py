@@ -58,13 +58,15 @@ class GlsBankFormat:
 
     def parse(self, content: bytes) -> Statement:
         rows = parse_table(content, "utf-8-sig", COLUMNS, self.name, _parse_row)
-        if len({account_iban for account_iban, _, _ in rows}) > 1:
+        account_ibans = {account_iban for account_iban, _, _ in rows}
+        if len(account_ibans) > 1:
             raise InvalidStatementError(
                 [StatementProblem(None, "Die Datei enthält mehrere Konten.")]
             )
         return Statement(
             transactions=tuple(transaction for _, transaction, _ in rows),
             closing_balance=_closing_balance([balance for _, _, balance in rows]),
+            account_iban=next(iter(account_ibans), ""),
         )
 
 

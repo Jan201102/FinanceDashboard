@@ -71,6 +71,11 @@ def test_parses_income(amount):
     assert statement.transactions[0].amount == Decimal("1234.56")
 
 
+def test_reads_account_iban():
+    assert parse(HEADER + row()).account_iban == "DE00OWN"
+    assert parse(HEADER).account_iban == ""
+
+
 def test_closing_balance_is_the_first_row_if_newest_is_first():
     text = HEADER + row(balance="-5,00") + row(balance="7,50") + row("01.08.2025")
     assert parse(text).closing_balance == Balance(Decimal("-5.00"), date(2025, 8, 29))

@@ -4,9 +4,10 @@ import re
 from datetime import date
 from decimal import Decimal
 
-from finance_dashboard.backend.domain.accounts import Account
-from finance_dashboard.backend.domain.statements import StatementTransaction
+from finance_dashboard.backend.domain.accounts import Account, AccountBalance
+from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
+from finance_dashboard.backend.domain.transfers import TransferCorrection
 
 AMOUNT_PATTERN = re.compile(r"-?[0-9]+(\.[0-9]{1,2})?")
 
@@ -19,6 +20,36 @@ class AccountCodec:
 
     def from_row(self, row: dict[str, str]) -> Account:
         return Account(id=row["id"], name=row["name"], iban=row["iban"])
+
+
+class AccountBalanceCodec:
+    columns = ("account_id", "date", "amount")
+
+    def to_row(self, item: AccountBalance) -> dict[str, str]:
+        return {
+            "account_id": item.account_id,
+            "date": item.balance.date.isoformat(),
+            "amount": format(item.balance.amount, "f"),
+        }
+
+    def from_row(self, row: dict[str, str]) -> AccountBalance:
+        balance = Balance(_parse_amount(row, "amount"), _parse_date(row, "date"))
+        return AccountBalance(row["account_id"], balance)
+
+
+class TransferCorrectionCodec:
+    columns = ("transaction_id", "is_transfer")
+
+    def to_row(self, item: TransferCorrection) -> dict[str, str]:
+        return {
+            "transaction_id": item.transaction_id,
+            "is_transfer": "true" if item.is_transfer else "false",
+        }
+
+    def from_row(self, row: dict[str, str]) -> TransferCorrection:
+        return TransferCorrection(
+            row["transaction_id"], _parse_bool(row, "is_transfer")
+        )
 
 
 class TransactionCodec:
@@ -78,3 +109,9 @@ def _parse_amount(row: dict[str, str], column: str) -> Decimal:
     if not AMOUNT_PATTERN.fullmatch(row[column]):
         raise ValueError(f"Ungültiger Betrag in „{column}“: „{row[column]}“.")
     return Decimal(row[column])
+
+
+def _parse_bool(row: dict[str, str], column: str) -> bool:
+    if row[column] not in ("true", "false"):
+        raise ValueError(f"true oder false erwartet in „{column}“: „{row[column]}“.")
+    return row[column] == "true"

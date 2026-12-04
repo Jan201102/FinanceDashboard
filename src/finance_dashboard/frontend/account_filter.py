@@ -1,0 +1,66 @@
+"""Selection of one, several or all accounts."""
+
+from collections.abc import Iterable
+
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QCheckBox, QMenu, QToolButton, QWidgetAction
+
+from finance_dashboard.backend.domain.accounts import Account
+
+
+class AccountFilter(QToolButton):
+    """Button with a menu of check boxes. No checked account means all accounts."""
+
+    selection_changed = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._accounts: list[Account] = []
+        self._selected_ids: set[str] = set()
+        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.setMenu(QMenu(self))
+        self._update_button()
+
+    def selected_ids(self) -> set[str] | None:
+        """Return the selected accounts, or None for all accounts."""
+        return set(self._selected_ids) or None
+
+    def set_accounts(self, accounts: Iterable[Account]) -> None:
+        """Offer these accounts and keep the selection of those that still exist."""
+        accounts = list(accounts)
+        # The menu must not be rebuilt while the user selects accounts in it.
+        if accounts == self._accounts:
+            return
+        self._accounts = accounts
+        self._selected_ids &= {account.id for account in accounts}
+        self.menu().clear()
+        for account in accounts:
+            self._add_check_box(account)
+        self._update_button()
+
+    def _add_check_box(self, account: Account) -> None:
+        # Unlike a normal menu entry, a check box keeps the menu open.
+        box = QCheckBox(_escape(account.name))
+        box.setChecked(account.id in self._selected_ids)
+        box.toggled.connect(lambda checked: self._select(account.id, checked))
+        action = QWidgetAction(self.menu())
+        action.setDefaultWidget(box)
+        self.menu().addAction(action)
+
+    def _select(self, account_id: str, is_selected: bool) -> None:
+        if is_selected:
+            self._selected_ids.add(account_id)
+        else:
+            self._selected_ids.discard(account_id)
+        self._update_button()
+        self.selection_changed.emit()
+
+    def _update_button(self) -> None:
+        names = [a.name for a in self._accounts if a.id in self._selected_ids]
+        self.setText(_escape(", ".join(names) or "Alle Konten"))
+        self.setEnabled(bool(self._accounts))
+
+
+def _escape(text: str) -> str:
+    """Keep Qt from using & as the mark of a keyboard shortcut."""
+    return text.replace("&", "&&")

@@ -4,9 +4,10 @@ from decimal import Decimal
 import pytest
 
 from finance_dashboard.backend.application.ports import StorageError
-from finance_dashboard.backend.domain.accounts import Account
-from finance_dashboard.backend.domain.statements import StatementTransaction
+from finance_dashboard.backend.domain.accounts import Account, AccountBalance
+from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
+from finance_dashboard.backend.domain.transfers import TransferCorrection
 from finance_dashboard.composition import create_repositories, data_directory
 
 # All names, account numbers and amounts are made up.
@@ -25,6 +26,7 @@ TRANSACTION = Transaction(
         creditor_id="DE00CREDITOR",
     ),
 )
+BALANCE = AccountBalance("a1", Balance(Decimal("-0.05"), date(2025, 8, 29)))
 HEADER = "id;name;iban\n"
 
 
@@ -43,7 +45,14 @@ def test_is_empty_before_the_first_save(repositories):
 
 
 @pytest.mark.parametrize(
-    ("name", "item"), [("accounts", ACCOUNT), ("transactions", TRANSACTION)]
+    ("name", "item"),
+    [
+        ("accounts", ACCOUNT),
+        ("balances", BALANCE),
+        ("transactions", TRANSACTION),
+        ("transfer_corrections", TransferCorrection("t1", True)),
+        ("transfer_corrections", TransferCorrection("t1", False)),
+    ],
 )
 def test_loads_what_was_saved(repositories, name, item):
     repository = getattr(repositories, name)

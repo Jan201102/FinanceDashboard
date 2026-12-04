@@ -32,10 +32,14 @@ class Balance:
 
 @dataclass(frozen=True)
 class Statement:
-    """Content of one export. The balance is None if the export has none."""
+    """Content of one export.
+
+    The balance is None and the IBAN is empty if the export does not contain them.
+    """
 
     transactions: tuple[StatementTransaction, ...]
     closing_balance: Balance | None
+    account_iban: str = ""
 
 
 @dataclass(frozen=True)

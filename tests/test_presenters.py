@@ -1,0 +1,123 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fakes import InMemoryRepository, details, transaction
+
+from finance_dashboard.backend.adapters.formats.gls_bank import FORMAT
+from finance_dashboard.backend.application.account_service import AccountSummary
+from finance_dashboard.backend.application.import_service import (
+    ImportPreview,
+    ImportService,
+    PreviewRow,
+)
+from finance_dashboard.backend.domain.accounts import Account
+from finance_dashboard.backend.domain.ledger import EntryKind, create_ledger
+from finance_dashboard.backend.domain.statements import Balance, Statement
+from finance_dashboard.frontend.presenters.accounts import (
+    ACCOUNT_COLUMNS,
+    delete_question,
+)
+from finance_dashboard.frontend.presenters.columns import Column
+from finance_dashboard.frontend.presenters.formatting import (
+    format_amount,
+    parse_amount,
+)
+from finance_dashboard.frontend.presenters.imports import PreviewResult, load_preview
+from finance_dashboard.frontend.presenters.transactions import (
+    KIND_NAMES,
+    TRANSACTION_COLUMNS,
+    create_rows,
+)
+
+
+def texts(columns, row):
+    return {column.title: column.text(row) for column in columns}
+
+
+@pytest.mark.parametrize(
+    ("amount", "text"),
+    [("-1234567.8", "-1.234.567,80 €"), ("0", "0,00 €"), ("12.05", "12,05 €")],
+)
+def test_amount_format(amount, text):
+    assert format_amount(Decimal(amount)) == text
+    assert parse_amount(text) == Decimal(amount)
+
+
+@pytest.mark.parametrize("text", ["", "12.50", "1,234", "1.23,00", "abc", "NaN", "--1"])
+def test_invalid_amount(text):
+    assert parse_amount(text) is None
+
+
+def test_transaction_row():
+    entries = create_ledger(
+        [transaction("t1", purpose="Zeile 1\nZeile 2"), transaction("t2", "gone")],
+        {"t2"},
+    )
+    first, second = create_rows(entries, [Account("giro", "Girokonto")])
+    shown = texts(TRANSACTION_COLUMNS, first)
+    assert shown["Buchungstag"] == "15.08.2025"
+    assert shown["Konto"] == "Girokonto"
+    assert shown["Verwendungszweck"] == "Zeile 1 Zeile 2"
+    assert shown["Betrag"] == "-10,00 €"
+    assert shown["Art"] == "Ausgabe"
+    assert texts(TRANSACTION_COLUMNS, second)["Konto"] == "Unbekanntes Konto"
+    assert texts(TRANSACTION_COLUMNS, second)["Art"] == "Umbuchung"
+
+
+def test_every_kind_has_a_name():
+    assert set(KIND_NAMES) == set(EntryKind)
+
+
+def test_umlauts_are_sorted_with_their_base_letter():
+    column = Column("Name", str, 100)
+    names = ["Zoo", "Ähre", "Bär", "Apfel"]
+    assert sorted(names, key=column.key) == ["Apfel", "Ähre", "Bär", "Zoo"]
+
+
+def test_account_columns_with_and_without_balance():
+    account = Account("giro", "Girokonto")
+    known = AccountSummary(account, Balance(Decimal("-5"), date(2025, 8, 15)), 1)
+    unknown = AccountSummary(account, None, 0)
+    assert texts(ACCOUNT_COLUMNS, known)["Kontostand"] == "-5,00 €"
+    assert texts(ACCOUNT_COLUMNS, unknown)["Kontostand"] == "unbekannt"
+    for column in ACCOUNT_COLUMNS:
+        sorted([known, unknown], key=column.key)
+    assert "mit 1 Umsatz löschen" in delete_question(known)
+
+
+def test_preview_summary_counts_new_and_existing():
+    rows = (PreviewRow(details(), False), PreviewRow(details(), True))
+    preview = ImportPreview("giro", Statement((), None), rows, None)
+    assert PreviewResult(preview).summary == (
+        "Neu: 1 Umsatz. Bereits vorhanden: 1 Umsatz."
+    )
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_unusable_file_is_a_problem_and_not_an_exception(tmp_path, exists):
+    path = tmp_path / "export.csv"
+    if exists:
+        path.write_text("Datum;Betrag\n")
+    accounts = InMemoryRepository(Account("giro", "Girokonto"))
+    service = ImportService([], accounts, InMemoryRepository(), InMemoryRepository())
+    result = load_preview(service, path, FORMAT, "giro")
+    assert result.preview is None
+    assert len(result.problems) == 1
+
+
+def test_damaged_storage_is_a_problem(tmp_path):
+    path = tmp_path / "export.csv"
+    path.write_text("")
+    accounts = InMemoryRepository()
+    accounts.is_damaged = True
+
+    class EmptyFormat:
+        name = "Leer"
+
+        def parse(self, content):
+            return Statement((), None)
+
+    service = ImportService([], accounts, InMemoryRepository(), InMemoryRepository())
+    (problem,) = load_preview(service, path, EmptyFormat(), "giro").problems
+    assert "Beschädigt" in problem.reason

@@ -6,14 +6,22 @@ from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
 
+from finance_dashboard.backend.adapters.formats import available_formats
 from finance_dashboard.backend.adapters.storage.codecs import (
+    AccountBalanceCodec,
     AccountCodec,
     TransactionCodec,
+    TransferCorrectionCodec,
 )
 from finance_dashboard.backend.adapters.storage.csv_repository import CsvRepository
+from finance_dashboard.backend.application.account_service import AccountService
+from finance_dashboard.backend.application.import_service import ImportService
+from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import Repository
-from finance_dashboard.backend.domain.accounts import Account
+from finance_dashboard.backend.application.services import Services
+from finance_dashboard.backend.domain.accounts import Account, AccountBalance
 from finance_dashboard.backend.domain.transactions import Transaction
+from finance_dashboard.backend.domain.transfers import TransferCorrection
 
 DATA_DIRECTORY_VARIABLE = "FINANCE_DASHBOARD_DATA"
 
@@ -21,7 +29,9 @@ DATA_DIRECTORY_VARIABLE = "FINANCE_DASHBOARD_DATA"
 @dataclass(frozen=True)
 class Repositories:
     accounts: Repository[Account]
+    balances: Repository[AccountBalance]
     transactions: Repository[Transaction]
+    transfer_corrections: Repository[TransferCorrection]
 
 
 def data_directory() -> Path:
@@ -35,5 +45,31 @@ def data_directory() -> Path:
 def create_repositories(directory: Path) -> Repositories:
     return Repositories(
         accounts=CsvRepository(directory / "accounts.csv", AccountCodec()),
+        balances=CsvRepository(directory / "balances.csv", AccountBalanceCodec()),
         transactions=CsvRepository(directory / "transactions.csv", TransactionCodec()),
+        transfer_corrections=CsvRepository(
+            directory / "transfer_corrections.csv", TransferCorrectionCodec()
+        ),
+    )
+
+
+def create_services(repositories: Repositories) -> Services:
+    return Services(
+        accounts=AccountService(
+            accounts=repositories.accounts,
+            balances=repositories.balances,
+            transactions=repositories.transactions,
+            transfer_corrections=repositories.transfer_corrections,
+        ),
+        imports=ImportService(
+            formats=available_formats(),
+            accounts=repositories.accounts,
+            balances=repositories.balances,
+            transactions=repositories.transactions,
+        ),
+        ledger=LedgerService(
+            accounts=repositories.accounts,
+            transactions=repositories.transactions,
+            transfer_corrections=repositories.transfer_corrections,
+        ),
     )
