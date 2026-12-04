@@ -5,6 +5,7 @@ from fakes import InMemoryRepository, transaction
 
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.domain.accounts import Account
+from finance_dashboard.backend.domain.categories import Assignment, Category
 from finance_dashboard.backend.domain.ledger import EntryKind
 
 
@@ -21,6 +22,12 @@ def service():
             transaction("in", account_id="card", amount="10.00"),
         ),
         InMemoryRepository(),
+        InMemoryRepository(Category("living", "Lebenshaltung")),
+        InMemoryRepository(
+            Assignment("expense", "living", True),
+            Assignment("income", "deleted", True),
+            Assignment("out", "living", True),
+        ),
     )
 
 
@@ -55,3 +62,11 @@ def test_transfer_can_be_corrected_and_corrected_back(service):
     service.set_transfer({"expense"}, False)
     assert kinds(service.entries())["out"] is EntryKind.TRANSFER
     assert kinds(service.entries())["expense"] is EntryKind.EXPENSE
+
+
+def test_unknown_category_is_unassigned_and_transfers_need_none(service):
+    entries = {entry.transaction.id: entry for entry in service.entries()}
+    assert entries["expense"].category_id == "living"
+    assert entries["income"].category_id is None
+    assert entries["out"].category_id is None
+    assert [id_ for id_, entry in entries.items() if entry.is_unassigned] == ["income"]

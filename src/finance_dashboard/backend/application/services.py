@@ -3,6 +3,10 @@
 from dataclasses import dataclass
 
 from finance_dashboard.backend.application.account_service import AccountService
+from finance_dashboard.backend.application.categorization_service import (
+    CategorizationService,
+)
+from finance_dashboard.backend.application.category_service import CategoryService
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
 
@@ -12,3 +16,5 @@ class Services:
     accounts: AccountService
     imports: ImportService
     ledger: LedgerService
+    categories: CategoryService
+    categorization: CategorizationService

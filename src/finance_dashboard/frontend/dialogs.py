@@ -2,7 +2,8 @@
 
 from collections.abc import Callable
 
-from PySide6.QtWidgets import QDialog, QMessageBox, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QWidget
 
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import StorageError
@@ -17,12 +18,21 @@ def run_dialog(dialog: QDialog) -> bool:
 
 def try_action(parent: QWidget, action: Callable[[], object]) -> bool:
     """Run an action and return whether it succeeded. Otherwise show the reason."""
+    QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
     try:
         action()
     except (InvalidInputError, StorageError) as error:
-        QMessageBox.warning(parent, "Nicht möglich", str(error))
-        return False
-    return True
+        message = str(error)
+    else:
+        return True
+    finally:
+        QApplication.restoreOverrideCursor()
+    show_problem(parent, message)
+    return False
+
+
+def show_problem(parent: QWidget, message: str) -> None:
+    QMessageBox.warning(parent, "Nicht möglich", message)
 
 
 def confirm(parent: QWidget, question: str) -> bool:

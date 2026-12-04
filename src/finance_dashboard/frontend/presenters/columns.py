@@ -3,7 +3,8 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from unicodedata import normalize
+
+from finance_dashboard.frontend.presenters.formatting import text_sort_key
 
 
 @dataclass(frozen=True)
@@ -17,7 +18,4 @@ class Column[T]:
     is_right_aligned: bool = False
 
     def key(self, row: T) -> Any:
-        if self.sort_key:
-            return self.sort_key(row)
-        # Separates the dots from umlauts, so that ä is sorted as a and not after z.
-        return normalize("NFD", self.text(row).casefold())
+        return self.sort_key(row) if self.sort_key else text_sort_key(self.text(row))

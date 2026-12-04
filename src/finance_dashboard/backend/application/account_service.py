@@ -1,6 +1,6 @@
 """Management of accounts (IMP-1)."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from uuid import uuid4
 
@@ -13,8 +13,7 @@ from finance_dashboard.backend.domain.accounts import (
     normalize_iban,
 )
 from finance_dashboard.backend.domain.statements import Balance
-from finance_dashboard.backend.domain.transactions import Transaction
-from finance_dashboard.backend.domain.transfers import TransferCorrection
+from finance_dashboard.backend.domain.transactions import Transaction, TransactionLink
 
 
 @dataclass(frozen=True)
@@ -27,17 +26,19 @@ class AccountSummary:
 
 
 class AccountService:
+    """The links are all repositories whose items refer to transactions."""
+
     def __init__(
         self,
         accounts: Repository[Account],
         balances: Repository[AccountBalance],
         transactions: Repository[Transaction],
-        transfer_corrections: Repository[TransferCorrection],
+        links: Sequence[Repository[TransactionLink]],
     ) -> None:
         self._accounts = accounts
         self._balances = balances
         self._transactions = transactions
-        self._transfer_corrections = transfer_corrections
+        self._links = tuple(links)
 
     def accounts(self) -> tuple[Account, ...]:
         return self._accounts.load()
@@ -69,14 +70,15 @@ class AccountService:
         """Delete the account, its transactions and everything linked to them."""
         transactions = self._transactions.load()
         deleted_ids = {t.id for t in transactions if t.account_id == account_id}
-        corrections = self._transfer_corrections.load()
         balances = self._balances.load()
         accounts = self._accounts.load()
 
         # Links go first, so an interruption never leaves links without a target.
-        self._transfer_corrections.save(
-            c for c in corrections if c.transaction_id not in deleted_ids
-        )
+        for repository in self._links:
+            links = repository.load()
+            repository.save(
+                link for link in links if deleted_ids.isdisjoint(link.transaction_ids)
+            )
         self._transactions.save(t for t in transactions if t.id not in deleted_ids)
         self._balances.save(b for b in balances if b.account_id != account_id)
         self._accounts.save(a for a in accounts if a.id != account_id)

@@ -89,7 +89,7 @@ class RowTableModel[T](QAbstractTableModel):
 
 
 class RowTable[T](QTableView):
-    """Keeps the selection when the rows are replaced if row_id identifies them."""
+    """Keeps the selected and the current row if row_id identifies the rows."""
 
     def __init__(
         self,
@@ -117,8 +117,19 @@ class RowTable[T](QTableView):
         if self._row_id is None:
             self._model.set_rows(rows)
             return
+        old_ids = [self._row_id(row) for row in self.rows()]
         selected_ids = {self._row_id(row) for row in self.selected_rows()}
+        current = self.currentIndex()
+        position, column = current.row(), current.column()
+
         self._model.set_rows(rows)
+        new_ids = [self._row_id(row) for row in self.rows()]
+        if position >= 0 and new_ids:
+            current_id = _next_existing(old_ids[position:], new_ids)
+            # If the selected rows are gone, the user can continue with the next one.
+            if old_ids[position] in selected_ids and selected_ids.isdisjoint(new_ids):
+                selected_ids = {current_id}
+            self._set_current(new_ids.index(current_id), column)
         self._select_ids(selected_ids)
 
     def enable_sorting(self, column: int, order: Qt.SortOrder) -> None:
@@ -139,6 +150,22 @@ class RowTable[T](QTableView):
                 selection.select(index, index)
         flags = QItemSelectionModel.SelectionFlag
         self.selectionModel().select(selection, flags.Select | flags.Rows)
+
+    def _set_current(self, position: int, column: int) -> None:
+        """Keep the place for the keyboard and for Shift+click, without scrolling."""
+        has_auto_scroll = self.hasAutoScroll()
+        self.setAutoScroll(False)
+        self.selectionModel().setCurrentIndex(
+            self._model.index(position, column),
+            QItemSelectionModel.SelectionFlag.NoUpdate,
+        )
+        self.setAutoScroll(has_auto_scroll)
+
+
+def _next_existing(candidates: list[Hashable], ids: list[Hashable]) -> Hashable:
+    """Return the first candidate that still exists, or the last ID."""
+    existing = set(ids)
+    return next((id_ for id_ in candidates if id_ in existing), ids[-1])
 
 
 def _alignment(column: Column) -> Qt.AlignmentFlag:

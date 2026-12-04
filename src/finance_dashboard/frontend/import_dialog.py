@@ -48,6 +48,7 @@ class ImportDialog(QDialog):
         self._path: Path | None = None
         self._result = PreviewResult()
         self._is_loading = False
+        self._balance_to_retry: Balance | None = None
         self.setWindowTitle("Kontoauszug importieren")
         self.resize(900, 600)
 
@@ -99,10 +100,16 @@ class ImportDialog(QDialog):
 
     def accept(self) -> None:
         preview = self._result.preview
-        if preview is not None and try_action(
-            self, partial(self._service.commit, preview, self._entered_balance())
-        ):
+        if preview is None:
+            return
+        balance = self._entered_balance()
+        commit = partial(self._service.commit, preview, balance)
+        if try_action(self, commit):
             super().accept()
+        else:
+            # Shows which transactions were saved before the error.
+            self._balance_to_retry = balance
+            self._load()
 
     def reject(self) -> None:
         # The background task needs the dialog until the file is read.
@@ -154,6 +161,9 @@ class ImportDialog(QDialog):
         self._set_loading(False)
         self.summary_label.setText(result.summary)
         self._show(result)
+        if self._balance_to_retry is not None:
+            self._suggest_balance(self._balance_to_retry)
+            self._balance_to_retry = None
 
     def _fail_loading(self, error: Exception) -> None:
         """Report a programming error instead of waiting forever."""

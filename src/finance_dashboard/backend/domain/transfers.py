@@ -18,6 +18,10 @@ class TransferCorrection:
     transaction_id: str
     is_transfer: bool
 
+    @property
+    def transaction_ids(self) -> tuple[str, ...]:
+        return (self.transaction_id,)
+
 
 def find_transfers(
     accounts: Iterable[Account],

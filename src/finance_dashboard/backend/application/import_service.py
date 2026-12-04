@@ -1,6 +1,6 @@
 """Import of bank exports into an account."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from uuid import uuid4
@@ -54,11 +54,13 @@ class ImportService:
         accounts: Repository[Account],
         balances: Repository[AccountBalance],
         transactions: Repository[Transaction],
+        categorize_unassigned: Callable[[], None],
     ) -> None:
         self.formats = tuple(formats)
         self._accounts = accounts
         self._balances = balances
         self._transactions = transactions
+        self._categorize_unassigned = categorize_unassigned
 
     def preview(
         self, content: bytes, statement_format: StatementFormat, account_id: str
@@ -105,6 +107,8 @@ class ImportService:
             )
         if new:
             self._transactions.save([*self._transactions.load(), *new])
+        # Also without new transactions, to complete an import that was interrupted here.
+        self._categorize_unassigned()
         return len(new)
 
     def _transactions_of(self, account_id: str) -> list[Transaction]:

@@ -4,7 +4,9 @@ from decimal import Decimal
 import pytest
 
 from finance_dashboard.backend.application.ports import StorageError
+from finance_dashboard.backend.application.settings import Setting
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
+from finance_dashboard.backend.domain.categories import Assignment, Category
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -52,6 +54,9 @@ def test_is_empty_before_the_first_save(repositories):
         ("transactions", TRANSACTION),
         ("transfer_corrections", TransferCorrection("t1", True)),
         ("transfer_corrections", TransferCorrection("t1", False)),
+        ("categories", Category("c2", "Miete & Strom", "c1")),
+        ("assignments", Assignment("t1", "", True)),
+        ("settings", Setting("key", "value")),
     ],
 )
 def test_loads_what_was_saved(repositories, name, item):

@@ -2,13 +2,14 @@
 
 from PySide6.QtWidgets import QLabel, QMainWindow, QTabWidget, QVBoxLayout, QWidget
 
-from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.application.services import Services
 from finance_dashboard.frontend.accounts_view import AccountsView
 from finance_dashboard.frontend.import_dialog import ImportDialog
-from finance_dashboard.frontend.dialogs import run_dialog, try_action
+from finance_dashboard.frontend.categories_view import CategoriesView
+from finance_dashboard.frontend.dialogs import run_dialog, show_problem
 from finance_dashboard.frontend.transactions_view import TransactionsView
+from finance_dashboard.frontend.unassigned_view import UnassignedView
 
 
 class MainWindow(QMainWindow):
@@ -27,11 +28,27 @@ class MainWindow(QMainWindow):
         self.error_label = QLabel()
         self.error_label.setWordWrap(True)
         self.tabs = QTabWidget()
-        self.transactions_view = TransactionsView(services.accounts, services.ledger)
+        self.transactions_view = TransactionsView(
+            services.accounts,
+            services.ledger,
+            services.categories,
+            services.categorization,
+        )
+        self.unassigned_view = UnassignedView(
+            services.accounts,
+            services.ledger,
+            services.categories,
+            services.categorization,
+        )
+        self.categories_view = CategoriesView(
+            services.categories, services.categorization
+        )
         self.accounts_view = AccountsView(services.accounts)
         self.tabs.addTab(self.transactions_view, "Umsätze")
+        self.tabs.addTab(self.unassigned_view, "Nicht zugeordnet")
+        self.tabs.addTab(self.categories_view, "Kategorien")
         self.tabs.addTab(self.accounts_view, "Konten")
-        self._views = (self.transactions_view, self.accounts_view)
+        self._views = tuple(self.tabs.widget(i) for i in range(self.tabs.count()))
         self._outdated_views = set(self._views)
 
         content = QWidget()
@@ -52,24 +69,29 @@ class MainWindow(QMainWindow):
 
     def _refresh_visible(self) -> None:
         view = self.tabs.currentWidget()
-        error_text = ""
+        problems: list[str] = []
         if view in self._outdated_views:
-            try:
-                view.refresh()
+            for load in (self._services.categories.create_defaults, view.refresh):
+                try:
+                    load()
+                except StorageError as error:
+                    problems.append(str(error))
+            if not problems:
                 self._outdated_views.discard(view)
-            except StorageError as error:
-                error_text = f"Die Daten können nicht geladen werden. {error}"
-        self.error_label.setText(error_text)
-        self.error_label.setVisible(bool(error_text))
+        lines = ["Daten können nicht geladen werden:", *dict.fromkeys(problems)]
+        self.error_label.setText("\n".join(lines))
+        self.error_label.setVisible(bool(problems))
 
     def _import(self) -> None:
-        try_action(self, self._open_import_dialog)
-
-    def _open_import_dialog(self) -> None:
-        accounts = self._services.accounts.accounts()
+        try:
+            accounts = self._services.accounts.accounts()
+        except StorageError as error:
+            show_problem(self, str(error))
+            return
         if not accounts:
             self.tabs.setCurrentWidget(self.accounts_view)
-            raise InvalidInputError("Bitte legen Sie zuerst ein Konto an.")
+            show_problem(self, "Bitte legen Sie zuerst ein Konto an.")
+            return
         run_dialog(ImportDialog(self._services.imports, accounts, self))
         # Also after canceling, because a failed import may have saved a part.
         self._refresh_all()

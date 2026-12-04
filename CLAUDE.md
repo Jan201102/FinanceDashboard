@@ -17,7 +17,7 @@ Run from the project root. Use the virtual environment in `.venv`.
 
 - `src/finance_dashboard/backend/domain/`: data classes and business rules, standard library only, no I/O
 - `src/finance_dashboard/backend/application/`: use cases and the interfaces they need (`ports.py`)
-- `src/finance_dashboard/backend/adapters/`: implementations of the interfaces (bank formats, storage)
+- `src/finance_dashboard/backend/adapters/`: implementations of the interfaces (bank formats, categorization algorithms, storage)
 - `src/finance_dashboard/frontend/`: user interface
 - `src/finance_dashboard/composition.py`: creates the adapters and connects them
 - `tests/`: pytest tests

@@ -8,6 +8,7 @@ from finance_dashboard.backend.application.account_service import AccountService
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
+from finance_dashboard.backend.domain.categories import Assignment
 from finance_dashboard.backend.domain.statements import Balance
 from finance_dashboard.backend.domain.transfers import TransferCorrection
 
@@ -27,6 +28,9 @@ def repositories():
             transaction("g2", day=16, amount="-5.50"),
             transaction("c1", account_id="card", day=17),
         ),
+        "assignments": InMemoryRepository(
+            Assignment("g1", "living", True), Assignment("c1", "living", False)
+        ),
         "transfer_corrections": InMemoryRepository(
             TransferCorrection("g1", True), TransferCorrection("c1", True)
         ),
@@ -35,7 +39,12 @@ def repositories():
 
 @pytest.fixture
 def service(repositories):
-    return AccountService(**repositories)
+    return AccountService(
+        repositories["accounts"],
+        repositories["balances"],
+        repositories["transactions"],
+        links=[repositories["transfer_corrections"], repositories["assignments"]],
+    )
 
 
 def test_balance_includes_only_own_transactions_after_its_date(service):
@@ -77,6 +86,7 @@ def test_delete_removes_everything_of_the_account_only(service, repositories):
     assert [t.id for t in repositories["transactions"].items] == ["c1"]
     corrections = repositories["transfer_corrections"].items
     assert corrections == (TransferCorrection("c1", True),)
+    assert repositories["assignments"].items == (Assignment("c1", "living", False),)
 
 
 def test_interrupted_delete_leaves_no_link_without_transaction(service, repositories):

@@ -4,7 +4,9 @@ import re
 from datetime import date
 from decimal import Decimal
 
+from finance_dashboard.backend.application.settings import Setting
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
+from finance_dashboard.backend.domain.categories import Assignment, Category
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -43,13 +45,48 @@ class TransferCorrectionCodec:
     def to_row(self, item: TransferCorrection) -> dict[str, str]:
         return {
             "transaction_id": item.transaction_id,
-            "is_transfer": "true" if item.is_transfer else "false",
+            "is_transfer": _format_bool(item.is_transfer),
         }
 
     def from_row(self, row: dict[str, str]) -> TransferCorrection:
         return TransferCorrection(
             row["transaction_id"], _parse_bool(row, "is_transfer")
         )
+
+
+class CategoryCodec:
+    columns = ("id", "name", "parent_id")
+
+    def to_row(self, item: Category) -> dict[str, str]:
+        return {"id": item.id, "name": item.name, "parent_id": item.parent_id}
+
+    def from_row(self, row: dict[str, str]) -> Category:
+        return Category(row["id"], row["name"], row["parent_id"])
+
+
+class AssignmentCodec:
+    columns = ("transaction_id", "category_id", "is_manual")
+
+    def to_row(self, item: Assignment) -> dict[str, str]:
+        return {
+            "transaction_id": item.transaction_id,
+            "category_id": item.category_id,
+            "is_manual": _format_bool(item.is_manual),
+        }
+
+    def from_row(self, row: dict[str, str]) -> Assignment:
+        is_manual = _parse_bool(row, "is_manual")
+        return Assignment(row["transaction_id"], row["category_id"], is_manual)
+
+
+class SettingCodec:
+    columns = ("key", "value")
+
+    def to_row(self, item: Setting) -> dict[str, str]:
+        return {"key": item.key, "value": item.value}
+
+    def from_row(self, row: dict[str, str]) -> Setting:
+        return Setting(row["key"], row["value"])
 
 
 class TransactionCodec:
@@ -109,6 +146,10 @@ def _parse_amount(row: dict[str, str], column: str) -> Decimal:
     if not AMOUNT_PATTERN.fullmatch(row[column]):
         raise ValueError(f"Ungültiger Betrag in „{column}“: „{row[column]}“.")
     return Decimal(row[column])
+
+
+def _format_bool(value: bool) -> str:
+    return "true" if value else "false"
 
 
 def _parse_bool(row: dict[str, str], column: str) -> bool:

@@ -6,20 +6,30 @@ from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths
 
+from finance_dashboard.backend.adapters.categorizers import available_algorithms
 from finance_dashboard.backend.adapters.formats import available_formats
 from finance_dashboard.backend.adapters.storage.codecs import (
     AccountBalanceCodec,
     AccountCodec,
+    AssignmentCodec,
+    CategoryCodec,
+    SettingCodec,
     TransactionCodec,
     TransferCorrectionCodec,
 )
 from finance_dashboard.backend.adapters.storage.csv_repository import CsvRepository
 from finance_dashboard.backend.application.account_service import AccountService
+from finance_dashboard.backend.application.categorization_service import (
+    CategorizationService,
+)
+from finance_dashboard.backend.application.category_service import CategoryService
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.application.services import Services
+from finance_dashboard.backend.application.settings import Setting, Settings
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
+from finance_dashboard.backend.domain.categories import Assignment, Category
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
 
@@ -32,6 +42,9 @@ class Repositories:
     balances: Repository[AccountBalance]
     transactions: Repository[Transaction]
     transfer_corrections: Repository[TransferCorrection]
+    categories: Repository[Category]
+    assignments: Repository[Assignment]
+    settings: Repository[Setting]
 
 
 def data_directory() -> Path:
@@ -50,26 +63,47 @@ def create_repositories(directory: Path) -> Repositories:
         transfer_corrections=CsvRepository(
             directory / "transfer_corrections.csv", TransferCorrectionCodec()
         ),
+        categories=CsvRepository(directory / "categories.csv", CategoryCodec()),
+        assignments=CsvRepository(directory / "assignments.csv", AssignmentCodec()),
+        settings=CsvRepository(directory / "settings.csv", SettingCodec()),
     )
 
 
 def create_services(repositories: Repositories) -> Services:
+    settings = Settings(repositories.settings)
+    ledger = LedgerService(
+        accounts=repositories.accounts,
+        transactions=repositories.transactions,
+        transfer_corrections=repositories.transfer_corrections,
+        categories=repositories.categories,
+        assignments=repositories.assignments,
+    )
+    categorization = CategorizationService(
+        algorithms=available_algorithms(),
+        ledger=ledger,
+        categories=repositories.categories,
+        assignments=repositories.assignments,
+        settings=settings,
+    )
     return Services(
         accounts=AccountService(
             accounts=repositories.accounts,
             balances=repositories.balances,
             transactions=repositories.transactions,
-            transfer_corrections=repositories.transfer_corrections,
+            links=[repositories.transfer_corrections, repositories.assignments],
         ),
         imports=ImportService(
             formats=available_formats(),
             accounts=repositories.accounts,
             balances=repositories.balances,
             transactions=repositories.transactions,
+            categorize_unassigned=categorization.categorize_unassigned,
         ),
-        ledger=LedgerService(
-            accounts=repositories.accounts,
-            transactions=repositories.transactions,
-            transfer_corrections=repositories.transfer_corrections,
+        ledger=ledger,
+        categories=CategoryService(
+            categories=repositories.categories,
+            assignments=repositories.assignments,
+            settings=settings,
         ),
+        categorization=categorization,
     )

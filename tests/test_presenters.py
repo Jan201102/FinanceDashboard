@@ -12,12 +12,14 @@ from finance_dashboard.backend.application.import_service import (
     PreviewRow,
 )
 from finance_dashboard.backend.domain.accounts import Account
+from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.ledger import EntryKind, create_ledger
 from finance_dashboard.backend.domain.statements import Balance, Statement
 from finance_dashboard.frontend.presenters.accounts import (
     ACCOUNT_COLUMNS,
     delete_question,
 )
+from finance_dashboard.frontend.presenters.categories import category_choices
 from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.formatting import (
     format_amount,
@@ -29,6 +31,15 @@ from finance_dashboard.frontend.presenters.transactions import (
     TRANSACTION_COLUMNS,
     create_rows,
 )
+
+HOME = Category("home", "Wohnen")
+RENT = Category("rent", "Miete", "home")
+
+
+def create_import_service(accounts):
+    return ImportService(
+        [], accounts, InMemoryRepository(), InMemoryRepository(), lambda: None
+    )
 
 
 def texts(columns, row):
@@ -53,16 +64,37 @@ def test_transaction_row():
     entries = create_ledger(
         [transaction("t1", purpose="Zeile 1\nZeile 2"), transaction("t2", "gone")],
         {"t2"},
+        {"t1": "rent"},
     )
-    first, second = create_rows(entries, [Account("giro", "Girokonto")])
+    first, second = create_rows(entries, [Account("giro", "Girokonto")], [HOME, RENT])
     shown = texts(TRANSACTION_COLUMNS, first)
     assert shown["Buchungstag"] == "15.08.2025"
     assert shown["Konto"] == "Girokonto"
     assert shown["Verwendungszweck"] == "Zeile 1 Zeile 2"
     assert shown["Betrag"] == "-10,00 €"
     assert shown["Art"] == "Ausgabe"
+    assert shown["Kategorie"] == "Wohnen › Miete"
     assert texts(TRANSACTION_COLUMNS, second)["Konto"] == "Unbekanntes Konto"
     assert texts(TRANSACTION_COLUMNS, second)["Art"] == "Umbuchung"
+    assert texts(TRANSACTION_COLUMNS, second)["Kategorie"] == ""
+
+
+def test_transaction_without_category():
+    entries = create_ledger([transaction("t1")], set(), {})
+    (row,) = create_rows(entries, [], [HOME])
+    assert row.category_name == "Nicht zugeordnet"
+
+
+def test_categories_are_sorted_with_subcategories_below_their_main():
+    food = Category("food", "Ernährung")
+    heating = Category("heating", "Heizung", "home")
+    choices = category_choices([HOME, RENT, food, heating])
+    assert [choice.full_name for choice in choices] == [
+        "Ernährung",
+        "Wohnen",
+        "Wohnen › Heizung",
+        "Wohnen › Miete",
+    ]
 
 
 def test_every_kind_has_a_name():
@@ -100,7 +132,7 @@ def test_unusable_file_is_a_problem_and_not_an_exception(tmp_path, exists):
     if exists:
         path.write_text("Datum;Betrag\n")
     accounts = InMemoryRepository(Account("giro", "Girokonto"))
-    service = ImportService([], accounts, InMemoryRepository(), InMemoryRepository())
+    service = create_import_service(accounts)
     result = load_preview(service, path, FORMAT, "giro")
     assert result.preview is None
     assert len(result.problems) == 1
@@ -118,6 +150,6 @@ def test_damaged_storage_is_a_problem(tmp_path):
         def parse(self, content):
             return Statement((), None)
 
-    service = ImportService([], accounts, InMemoryRepository(), InMemoryRepository())
+    service = create_import_service(accounts)
     (problem,) = load_preview(service, path, EmptyFormat(), "giro").problems
     assert "Beschädigt" in problem.reason

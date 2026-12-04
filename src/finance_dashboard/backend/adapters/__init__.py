@@ -1,1 +1,1 @@
-"""Implementations of the ports: bank formats and storage."""
+"""Implementations of the ports: bank formats, categorization algorithms and storage."""

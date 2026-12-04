@@ -4,8 +4,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from finance_dashboard.backend.domain.accounts import Account
+from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.ledger import EntryKind, LedgerEntry
 from finance_dashboard.backend.domain.statements import StatementTransaction
+from finance_dashboard.frontend.presenters.categories import (
+    UNASSIGNED_NAME,
+    category_choices,
+)
 from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.formatting import format_amount, format_date
 
@@ -20,6 +25,8 @@ KIND_NAMES = {
 class TransactionRow:
     entry: LedgerEntry
     account_name: str
+    category_name: str
+    """Empty for transfers, which have no category."""
 
     @property
     def id(self) -> str:
@@ -57,6 +64,7 @@ TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
         sort_key=lambda row: row.details.amount,
         is_right_aligned=True,
     ),
+    Column("Kategorie", lambda row: row.category_name, 180),
     Column("Art", lambda row: KIND_NAMES[row.entry.kind], 90),
     Column("Buchungstext", lambda row: row.details.booking_text, 140),
     Column("IBAN", lambda row: row.details.counterparty_iban, 190),
@@ -65,12 +73,23 @@ TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
 
 
 def create_rows(
-    entries: Iterable[LedgerEntry], accounts: Iterable[Account]
+    entries: Iterable[LedgerEntry],
+    accounts: Iterable[Account],
+    categories: Iterable[Category],
 ) -> list[TransactionRow]:
-    names = {account.id: account.name for account in accounts}
+    account_names = {account.id: account.name for account in accounts}
+    category_names = {c.id: c.full_name for c in category_choices(categories)}
     return [
         TransactionRow(
-            entry, names.get(entry.transaction.account_id, "Unbekanntes Konto")
+            entry,
+            account_names.get(entry.transaction.account_id, "Unbekanntes Konto"),
+            _category_name(entry, category_names),
         )
         for entry in entries
     ]
+
+
+def _category_name(entry: LedgerEntry, names: dict[str, str]) -> str:
+    if entry.category_id is not None:
+        return names[entry.category_id]
+    return UNASSIGNED_NAME if entry.is_unassigned else ""

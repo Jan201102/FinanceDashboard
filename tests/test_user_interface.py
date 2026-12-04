@@ -3,8 +3,10 @@
 import time
 
 import pytest
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtWidgets import QCheckBox, QMessageBox
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QWheelEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox
 from test_gls_bank import HEADER, row
 from test_gls_bank_2021 import HEADER as HEADER_2021
 from test_gls_bank_2021 import row as row_2021
@@ -13,6 +15,7 @@ from finance_dashboard.composition import create_repositories, create_services
 from finance_dashboard.frontend.account_dialog import AccountDialog
 from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.main_window import MainWindow
+from finance_dashboard.frontend.name_dialog import NameDialog
 
 # A modal dialog would block a test forever, so the tests replace exec.
 
@@ -219,3 +222,223 @@ def test_canceled_import_dialog_is_deleted(qapp, window, services, monkeypatch):
     window.transactions_view.import_button.click()
     qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     assert window.findChildren(ImportDialog) == []
+
+
+def choose_category(view, name):
+    actions = view.table.category_button.menu().actions()
+    next(a for a in actions if a.text().strip() == name).trigger()
+
+
+def test_assigns_category_in_both_views(window, services, import_file):
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row() + row("28.08.2025")).accept()
+    window.accounts_view.data_changed.emit()
+    window.tabs.setCurrentWidget(window.unassigned_view)
+    view = window.unassigned_view
+    assert not view.table.category_button.isEnabled()
+    view.table.selectRow(0)
+    choose_category(view, "Konsum")
+    assert len(view.table.rows()) == 1
+
+    window.tabs.setCurrentWidget(window.transactions_view)
+    view = window.transactions_view
+    assert [row.category_name for row in view.table.rows()] == [
+        "Konsum",
+        "Nicht zugeordnet",
+    ]
+    view.table.selectRow(0)
+    choose_category(view, "Nicht zugeordnet")
+    assert {row.category_name for row in view.table.rows()} == {"Nicht zugeordnet"}
+
+
+def test_transfer_gets_no_category(window, services, import_file):
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row() + row("28.08.2025")).accept()
+    view = window.transactions_view
+    view.data_changed.emit()
+    view.table.selectRow(0)
+    view.mark_button.click()
+    assert not view.table.category_button.isEnabled()
+    view.table.selectAll()
+    choose_category(view, "Konsum")
+    assert [row.category_name for row in view.table.rows()] == ["", "Konsum"]
+
+
+def test_manages_categories(window, services, monkeypatch):
+    def enter(name):
+        def exec_dialog(dialog):
+            dialog.name_edit.setText(name)
+            dialog.accept()
+            return dialog.result()
+
+        monkeypatch.setattr(NameDialog, "exec", exec_dialog)
+
+    def shown():
+        root = view.tree.invisibleRootItem()
+        return {
+            root.child(i).text(0): [
+                root.child(i).child(j).text(0)
+                for j in range(root.child(i).childCount())
+            ]
+            for i in range(root.childCount())
+        }
+
+    view = window.categories_view
+    window.tabs.setCurrentWidget(view)
+    assert list(shown()) == ["Einkommen", "Konsum", "Lebenshaltung", "Wohnen"]
+    view.tree.setCurrentItem(view.tree.topLevelItem(3))
+    enter("Miete")
+    view.create_sub_button.click()
+    assert shown()["Wohnen"] == ["Miete"]
+    enter("Zuhause")
+    view.rename_button.click()
+    assert shown()["Zuhause"] == ["Miete"]
+
+    view.tree.setCurrentItem(view.tree.topLevelItem(3).child(0))
+    assert not view.create_sub_button.isEnabled()
+    view.tree.setCurrentItem(view.tree.topLevelItem(3))
+    yes = QMessageBox.StandardButton.Yes
+    monkeypatch.setattr(QMessageBox, "question", lambda *args: yes)
+    view.delete_button.click()
+    assert list(shown()) == ["Einkommen", "Konsum", "Lebenshaltung"]
+
+
+def test_chooses_algorithm(window, services):
+    view = window.categories_view
+    window.tabs.setCurrentWidget(view)
+    assert view.algorithm_box.currentText() == "Wortstatistik"
+    view.algorithm_box.setCurrentIndex(1)
+    view.algorithm_box.activated.emit(1)
+    assert services.categorization.active_algorithm().id == "known_counterparty"
+    assert view.algorithm_box.currentText() == "Bekannte Empfänger"
+
+
+def click_row(table, position, modifier=Qt.KeyboardModifier.NoModifier):
+    point = table.visualRect(table.model().index(position, 0)).center()
+    QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, modifier, point)
+    # Otherwise, Qt considers the modifier key pressed until the next event.
+    QTest.keyRelease(table, Qt.Key.Key_Shift, Qt.KeyboardModifier.NoModifier)
+
+
+def selected_positions(table):
+    return sorted(index.row() for index in table.selectionModel().selectedRows())
+
+
+def test_shift_click_starts_at_the_row_changed_before(window, services, import_file):
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row() * 20).accept()
+    view = window.transactions_view
+    view.data_changed.emit()
+    click_row(view.table, 5)
+    choose_category(view, "Konsum")
+    assert selected_positions(view.table) == [5]
+    click_row(view.table, 8, Qt.KeyboardModifier.ShiftModifier)
+    assert selected_positions(view.table) == [5, 6, 7, 8]
+
+
+@pytest.fixture
+def unassigned_table(window, services, import_file):
+    services.accounts.create("Girokonto")
+    days = range(29, 9, -1)
+    rows = [row(f"{day}.08.2025", amount=f"-{day},00") for day in days]
+    import_file(HEADER + "".join(rows)).accept()
+    window.accounts_view.data_changed.emit()
+    window.tabs.setCurrentWidget(window.unassigned_view)
+    return window.unassigned_view.table
+
+
+def test_next_row_is_selected_if_the_selected_ones_disappear(window, unassigned_table):
+    table = unassigned_table
+    following = table.rows()[8].id
+    click_row(table, 5)
+    click_row(table, 7, Qt.KeyboardModifier.ShiftModifier)
+    choose_category(window.unassigned_view, "Konsum")
+    assert len(table.rows()) == 17
+    assert [row.id for row in table.selected_rows()] == [following]
+    assert table.currentIndex().row() == 5
+
+
+def test_last_row_and_empty_table_can_be_reached(window, unassigned_table):
+    table = unassigned_table
+    table.selectRow(19)
+    choose_category(window.unassigned_view, "Konsum")
+    assert selected_positions(table) == [18]
+    table.selectAll()
+    choose_category(window.unassigned_view, "Konsum")
+    assert table.rows() == []
+    assert not table.category_button.isEnabled()
+
+
+def test_refresh_does_not_scroll(qapp, window, unassigned_table):
+    table = unassigned_table
+    table.setColumnWidth(4, 3000)
+    window.resize(500, 300)
+    qapp.processEvents()
+    click_row(table, 1)
+    table.verticalScrollBar().setValue(8)
+    table.horizontalScrollBar().setValue(3)
+    before = table.verticalScrollBar().value(), table.horizontalScrollBar().value()
+    assert min(before) > 0
+    window.unassigned_view.refresh()
+    after = table.verticalScrollBar().value(), table.horizontalScrollBar().value()
+    assert after == before
+
+
+def test_mouse_wheel_does_not_change_the_algorithm(window, services):
+    window.tabs.setCurrentWidget(window.categories_view)
+    box = window.categories_view.algorithm_box
+    event = QWheelEvent(
+        QPointF(5, 5),
+        QPointF(box.mapToGlobal(QPoint(5, 5))),
+        QPoint(),
+        QPoint(0, -120),
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase,
+        False,
+    )
+    QApplication.sendEvent(box, event)
+    assert services.categorization.active_algorithm().id == "word_statistics"
+
+
+def test_damaged_settings_do_not_block_other_views(
+    window, services, import_file, tmp_path
+):
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row()).accept()
+    (tmp_path / "data" / "settings.csv").write_text("kaputt")
+    window.accounts_view.data_changed.emit()
+    assert "settings.csv" in window.error_label.text()
+    assert len(window.transactions_view.table.rows()) == 1
+
+
+def test_failed_categorization_shows_that_the_import_was_saved(
+    qapp, services, import_file, tmp_path, warnings
+):
+    services.accounts.create("Girokonto")
+    dialog = import_file(HEADER + row())
+    (tmp_path / "data" / "assignments.csv").write_text("kaputt")
+    dialog.accept()
+    assert "assignments.csv" in warnings[0]
+    deadline = time.monotonic() + 5
+    while not dialog.inputs.isEnabled() and time.monotonic() < deadline:
+        qapp.processEvents()
+    assert "Bereits vorhanden: 1 Umsatz" in dialog.summary_label.text()
+
+
+def test_failed_import_keeps_the_entered_balance(
+    qapp, services, import_file, tmp_path, warnings
+):
+    services.accounts.create("Girokonto")
+    dialog = import_file(HEADER_2021 + row_2021(), "GLS Bank (Umsatzanzeige, 2021)")
+    dialog.amount_edit.setText("1.234,56")
+    path = tmp_path / "data" / "assignments.csv"
+    path.write_text("kaputt")
+    dialog.accept()
+    deadline = time.monotonic() + 5
+    while not dialog.inputs.isEnabled() and time.monotonic() < deadline:
+        qapp.processEvents()
+    assert dialog.amount_edit.text() == "1.234,56 €"
+    path.unlink()
+    dialog.accept()
+    assert not dialog.isVisible()

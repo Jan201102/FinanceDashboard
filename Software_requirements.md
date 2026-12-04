@@ -40,16 +40,16 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 
 ## 4. Categories
 
-- **CAT-1** The user can create, rename and delete categories and subcategories.
+- **CAT-1** The user can create, rename and delete categories and subcategories. Subcategories cannot be divided further.
 - **CAT-2** The app starts with the categories "Wohnen", "Lebenshaltung", "Konsum" and "Einkommen".
-- **CAT-3** When a category is deleted, its transactions become unassigned.
+- **CAT-3** When a category is deleted, its transactions become unassigned. Its subcategories are deleted as well.
 
 ## 5. Automatic categorization
 
 - **ALG-1** New transactions are categorized automatically during import.
 - **ALG-2** If the algorithm is not sure about a transaction, it leaves it unassigned.
 - **ALG-3** The algorithm learns from every category the user sets by hand.
-- **ALG-4** After learning, the algorithm is applied only to unassigned transactions and future imports. It never changes an existing category.
+- **ALG-4** After learning, the algorithm is applied only to unassigned transactions and future imports. It never changes an existing category and does not fill a transaction whose category the user removed.
 - **ALG-5** Algorithms are interchangeable: each implements the same documented interface, and adding one requires no change to the rest of the app.
 - **ALG-6** The user can choose the active algorithm in the app. A newly chosen algorithm learns from all categories set by hand so far. **(assumed)**
 

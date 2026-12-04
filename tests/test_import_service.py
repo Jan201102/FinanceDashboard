@@ -31,9 +31,17 @@ class Bank:
         )
         self.balances = InMemoryRepository()
         self.transactions = InMemoryRepository()
+        self.categorized_counts = []
         self.service = ImportService(
-            [StubFormat()], self.accounts, self.balances, self.transactions
+            [StubFormat()],
+            self.accounts,
+            self.balances,
+            self.transactions,
+            categorize_unassigned=self._categorize,
         )
+
+    def _categorize(self):
+        self.categorized_counts.append(len(self.transactions.items))
 
     def preview(self, *transactions, balance=None, iban="", account_id="giro"):
         statement = Statement(transactions, balance, iban)
@@ -162,3 +170,9 @@ def test_interrupted_import_can_be_repeated(bank):
     bank.transactions.fails_to_save = False
     assert bank.service.commit(preview, None) == 1
     assert bank.balance == balance("90", 15)
+
+
+def test_categorizes_after_saving_even_if_nothing_is_new(bank):
+    bank.run(details(), balance=balance("90", 15))
+    bank.run(details(), balance=balance("90", 15))
+    assert bank.categorized_counts == [1, 1]

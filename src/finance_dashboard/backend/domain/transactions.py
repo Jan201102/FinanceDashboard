@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Hashable, Iterable
 from dataclasses import dataclass
+from typing import Protocol
 
 from finance_dashboard.backend.domain.statements import StatementTransaction
 
@@ -17,6 +18,13 @@ class Transaction:
     id: str
     account_id: str
     details: StatementTransaction
+
+
+class TransactionLink(Protocol):
+    """Data of the user that refers to transactions and is deleted with them."""
+
+    @property
+    def transaction_ids(self) -> tuple[str, ...]: ...
 
 
 @dataclass(frozen=True)
