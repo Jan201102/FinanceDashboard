@@ -7,6 +7,7 @@ Desktop app to analyze personal finance transactions.
 Run from the project root. Use the virtual environment in `.venv`.
 
 - Install: `.venv/Scripts/python -m pip install -e ".[dev]"`
+- Run: `.venv/Scripts/python -m finance_dashboard`
 - Test: `.venv/Scripts/python -m pytest`
 - Format: `.venv/Scripts/python -m black .` (also runs after Claude edits and on commit)
 
@@ -24,4 +25,7 @@ The frontend may import from the backend, never the other way round.
 
 ## Decisions
 
-<!-- Record choices here as they are made, e.g. UI framework, storage, import formats. -->
+<!-- Record choices here as they are made, e.g. chart library, import formats. -->
+
+- UI framework: PySide6 (Qt) with Qt Widgets.
+- Storage: for now, keep all data in human-readable `.csv` files. No database or binary formats.
