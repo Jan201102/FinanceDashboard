@@ -21,7 +21,7 @@ from finance_dashboard.frontend.design.display import Card, EmptyState, label
 from finance_dashboard.frontend.design.theme import set_icon
 from finance_dashboard.frontend.dialogs import run_dialog, show_problem, try_action
 from finance_dashboard.frontend.presenters.formatting import format_transaction_count
-from finance_dashboard.frontend.presenters.transactions import create_rows
+from finance_dashboard.frontend.presenters.transactions import booked_in, create_rows
 from finance_dashboard.frontend.refund_dialog import RefundDialog
 from finance_dashboard.frontend.transaction_table import TransactionTable
 from finance_dashboard.frontend.view import View, row
@@ -86,7 +86,7 @@ class TransactionsView(View):
         accounts = self._accounts.accounts()
         self.account_filter.set_accounts(accounts)
         account_ids = self.account_filter.selected_ids()
-        entries = self._ledger.entries(account_ids)
+        entries = booked_in(self._ledger.entries(), account_ids)
         categories = self._categories.categories()
         rows = create_rows(entries, accounts, categories)
         self.table.show_transactions(rows, categories)

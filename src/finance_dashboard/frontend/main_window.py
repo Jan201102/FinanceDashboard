@@ -20,6 +20,7 @@ from finance_dashboard.frontend.design.controls import Button
 from finance_dashboard.frontend.design.display import Level
 from finance_dashboard.frontend.design.navigation import Sidebar
 from finance_dashboard.frontend.design.tokens import Space
+from finance_dashboard.frontend.envelopes_view import EnvelopesView
 from finance_dashboard.frontend.dialogs import run_dialog, show_problem
 from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.message_area import MessageArea
@@ -56,13 +57,20 @@ class MainWindow(QMainWindow):
         )
         self.analysis_view = AnalysisView(services.accounts, services.analysis)
         self.categories_view = CategoriesView(
-            services.categories, services.categorization
+            services.categories, services.categorization, services.envelopes
+        )
+        self.envelopes_view = EnvelopesView(
+            services.accounts,
+            services.analysis,
+            services.envelopes,
+            services.categories,
         )
         self.accounts_view = AccountsView(services.accounts)
         entries: list[tuple[str, str, View]] = [
             ("list", "Umsätze", self.transactions_view),
             ("inbox", "Nicht zugeordnet", self.unassigned_view),
             ("overview", "Auswertung", self.analysis_view),
+            ("envelope", "Umschläge", self.envelopes_view),
             ("tag", "Kategorien", self.categories_view),
             ("account", "Konten", self.accounts_view),
         ]

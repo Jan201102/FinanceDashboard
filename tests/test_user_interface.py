@@ -1,31 +1,35 @@
 """Runs the main window on real CSV files in a temporary folder."""
 
 import time
+from functools import partial
 from decimal import Decimal
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox, QWidget
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QMessageBox, QWidget
 from test_gls_bank import HEADER, row
 from test_gls_bank_2021 import HEADER as HEADER_2021
 from test_gls_bank_2021 import row as row_2021
 
+from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.domain.analysis import Period
 from finance_dashboard.backend.domain.ledger import EntryKind
 from finance_dashboard.composition import create_repositories, create_services
 from finance_dashboard.frontend.account_dialog import AccountDialog
 from finance_dashboard.frontend.charts import available_charts
 from finance_dashboard.frontend.charts.pie import PieChart
-from finance_dashboard.frontend.design.controls import Button
+from finance_dashboard.frontend.design.controls import Button, IconButton
 from finance_dashboard.frontend.design.dialogs import DeleteDialog
-from finance_dashboard.frontend.design.display import EmptyState
+from finance_dashboard.frontend.design.display import EmptyState, EnvelopeCard
 from finance_dashboard.frontend.design.theme import ThemeMode, theme
+from finance_dashboard.frontend.envelope_dialog import EnvelopeDialog
 from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.main_window import MainWindow
 from finance_dashboard.frontend.name_dialog import NameDialog
 from finance_dashboard.frontend.presenters.analysis import Share
+from finance_dashboard.frontend.presenters.envelopes import category_options
 from finance_dashboard.frontend.presenters.formatting import parse_amount
 from finance_dashboard.frontend.refund_dialog import RefundDialog
 
@@ -714,3 +718,161 @@ def test_mixed_selection_with_a_refund_can_be_marked(
     kinds = {row_.id: row_.entry.kind for row_ in view.table.rows()}
     assert kinds[rent] is EntryKind.TRANSFER
     assert kinds[refund] is EntryKind.REFUND
+
+
+def test_creates_edits_and_deletes_an_envelope(
+    window, services, monkeypatch, purchase_and_refund
+):
+    def fill(name, budget, category_names):
+        def exec_dialog(dialog):
+            dialog.name_edit.setText(name)
+            dialog.budget_edit.setText(budget)
+            for item in dialog._items():
+                if item.text(0) in category_names:
+                    item.setCheckState(0, Qt.CheckState.Checked)
+            dialog.accept()
+            return dialog.result()
+
+        monkeypatch.setattr(EnvelopeDialog, "exec", exec_dialog)
+
+    def card_button(name, action):
+        buttons = [
+            view.grid.itemAt(i).widget().findChildren(IconButton)
+            for i in range(view.grid.count())
+        ]
+        return next(
+            button
+            for card_buttons in buttons
+            for button in card_buttons
+            if button.toolTip() == f"Umschlag „{name}“ {action}"
+        )
+
+    view = window.envelopes_view
+    window.show_view(view)
+    assert view.empty_card.isVisible()
+    assert view.period == Period(2025, 8)
+
+    fill("Wohnen", "900", {"Wohnen"})
+    view.empty_card.findChild(Button).click()
+    fill("Freizeit", "40", {"Konsum"})
+    view.create_button.click()
+    cards = [view.grid.itemAt(i).widget() for i in range(view.grid.count())]
+    assert [type(card) for card in cards] == [EnvelopeCard, EnvelopeCard]
+    assert not view.empty_card.isVisible()
+
+    status_home, status_fun = services.envelopes.month(2025, 8)
+    assert status_home.remaining == Decimal("100.00")
+    view.period_switcher.moved.emit(-1)
+    assert view.period == Period(2025, 7)
+    view.period_switcher.moved.emit(1)
+
+    fill("Freizeit", "70", set())
+    card_button("Freizeit", "bearbeiten").click()
+    assert services.envelopes.month(2025, 8)[1].envelope.budget == Decimal("70")
+
+    monkeypatch.setattr(DeleteDialog, "confirmed", lambda dialog: True)
+    card_button("Wohnen", "löschen").click()
+    assert [s.envelope.name for s in services.envelopes.month(2025, 8)] == ["Freizeit"]
+
+
+def test_envelope_dialog_shows_errors_at_the_inputs(window, services):
+    services.envelopes.create(
+        services.envelopes.new_id(),
+        "Essen",
+        Decimal("100"),
+        {services.categories.categories()[0].id},
+    )
+    dialog = EnvelopeDialog(partial(services.envelopes.create, "new"), None, [], window)
+    dialog.name_edit.setText("Neu")
+    dialog.budget_edit.setText("abc")
+    dialog.accept()
+    assert dialog.budget_edit.property("invalid") is True
+    dialog.budget_edit.setText("10")
+    dialog.accept()
+    assert dialog.category_tree.property("invalid") is True
+    assert dialog.result() == 0
+
+
+def test_envelope_accounts_are_kept(window, services, purchase_and_refund):
+    services.accounts.create("Kreditkarte")
+    view = window.envelopes_view
+    window.show_view(view)
+    giro, card = view.account_filter.menu().findChildren(QCheckBox)
+    card.click()
+    card_id = next(
+        a.id for a in services.accounts.accounts() if a.name == "Kreditkarte"
+    )
+    assert services.envelopes.account_ids() == {card_id}
+    window.show_view(window.transactions_view)
+    window.show_view(view)
+    assert view.account_filter.selected_ids() == {card_id}
+
+
+def test_subcategory_of_another_envelope_can_get_its_own(window, services):
+    home = next(c for c in services.categories.categories() if c.name == "Wohnen")
+    power = services.categories.create("Strom", home.id)
+    services.envelopes.create(
+        services.envelopes.new_id(), "Wohnen", Decimal("900"), {home.id}
+    )
+    options = category_options(
+        services.categories.categories(), services.envelopes.envelopes(), None
+    )
+    dialog = EnvelopeDialog(
+        partial(services.envelopes.create, "new"), None, options, window
+    )
+    items = {item.data(0, Qt.ItemDataRole.UserRole): item for item in dialog._items()}
+    assert items[home.id].data(0, Qt.ItemDataRole.CheckStateRole) is None
+    items[power.id].setCheckState(0, Qt.CheckState.Checked)
+    assert dialog.chosen_category_ids() == {power.id}
+
+
+def test_deleting_a_category_names_the_envelopes_it_leaves(
+    window, services, monkeypatch, purchase_and_refund
+):
+    home = next(c for c in services.categories.categories() if c.name == "Wohnen")
+    services.envelopes.create(
+        services.envelopes.new_id(), "Miete", Decimal("900"), {home.id}
+    )
+    questions = []
+
+    def confirmed(dialog):
+        questions.append(dialog.informativeText())
+        return True
+
+    monkeypatch.setattr(DeleteDialog, "confirmed", confirmed)
+    view = window.categories_view
+    window.show_view(view)
+    view.tree.setCurrentItem(next(i for i in view._items() if i.text(0) == "Wohnen"))
+    view.delete_button.click()
+    assert "„Miete“ zählt sie dann nicht mehr" in questions[0]
+    window.show_view(window.envelopes_view)
+    texts = [w.text() for w in window.envelopes_view.grid_widget.findChildren(QLabel)]
+    assert "Keine Kategorien mehr. Bearbeite den Umschlag." in texts
+
+
+def test_canceled_envelope_dialog_shows_a_partly_saved_envelope(
+    window, services, monkeypatch
+):
+    view = window.envelopes_view
+    window.show_view(view)
+    # Saving the categories fails once, e.g. because the file is open in Excel.
+    links = services.envelopes._envelope_categories
+
+    def fail(items):
+        monkeypatch.undo()
+        raise StorageError("envelope_categories.csv: gesperrt")
+
+    monkeypatch.setattr(links, "save", fail)
+
+    def exec_dialog(dialog):
+        dialog.name_edit.setText("Essen")
+        dialog.budget_edit.setText("100")
+        next(iter(dialog._items())).setCheckState(0, Qt.CheckState.Checked)
+        dialog.accept()
+        return 0
+
+    with pytest.MonkeyPatch.context() as dialogs:
+        dialogs.setattr(EnvelopeDialog, "exec", exec_dialog)
+        dialogs.setattr(QMessageBox, "warning", lambda *args: None)
+        view.empty_card.findChild(Button).click()
+    assert view.grid.count() == 1

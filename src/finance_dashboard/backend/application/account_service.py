@@ -4,10 +4,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from uuid import uuid4
 
-from finance_dashboard.backend.application.errors import (
-    InvalidIbanError,
-    InvalidInputError,
-)
+from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.domain.accounts import (
     Account,
@@ -98,5 +95,7 @@ def _validated(account: Account, others: Iterable[Account]) -> Account:
         if other.name.casefold() == account.name.casefold():
             raise InvalidInputError(f"Ein Konto „{other.name}“ gibt es bereits.")
         if account.iban and normalize_iban(other.iban) == account.iban:
-            raise InvalidIbanError(f"Diese IBAN gehört zum Konto „{other.name}“.")
+            raise InvalidInputError(
+                f"Diese IBAN gehört zum Konto „{other.name}“.", field="iban"
+            )
     return account

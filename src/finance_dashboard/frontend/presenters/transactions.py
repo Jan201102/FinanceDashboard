@@ -1,6 +1,6 @@
 """Rows and columns of the transaction table (TRA-1)."""
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from finance_dashboard.backend.domain.accounts import Account
@@ -76,6 +76,20 @@ TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
     Column("IBAN", lambda row: row.details.counterparty_iban, 220),
     Column("Gläubiger-ID", lambda row: row.details.creditor_id, 180),
 )
+
+
+def booked_in(
+    entries: Iterable[LedgerEntry], account_ids: Collection[str] | None
+) -> list[LedgerEntry]:
+    """Return the entries booked in the accounts, or all for None.
+
+    Unlike in analyses, a refund appears in the account where it was booked.
+    """
+    return [
+        entry
+        for entry in entries
+        if account_ids is None or entry.transaction.account_id in account_ids
+    ]
 
 
 def create_rows(

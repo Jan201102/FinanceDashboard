@@ -71,13 +71,21 @@ def delete_question(category: Category) -> str:
     return f"Kategorie „{category.name}“ löschen?"
 
 
-def delete_consequence(subcategory_count: int) -> str:
-    text = "Die Umsätze bleiben erhalten, sind danach aber nicht mehr zugeordnet."
-    if subcategory_count == 0:
-        return text
-    subcategories = (
-        "Die Unterkategorie wird"
-        if subcategory_count == 1
-        else f"Die {subcategory_count} Unterkategorien werden"
+def delete_consequence(subcategory_count: int, envelope_names: list[str]) -> str:
+    texts = []
+    if subcategory_count:
+        texts.append(
+            "Die Unterkategorie wird ebenfalls gelöscht."
+            if subcategory_count == 1
+            else f"Die {subcategory_count} Unterkategorien werden ebenfalls gelöscht."
+        )
+    texts.append(
+        "Die Umsätze bleiben erhalten, sind danach aber nicht mehr zugeordnet."
     )
-    return f"{subcategories} ebenfalls gelöscht. {text}"
+    if envelope_names:
+        names = ", ".join(f"„{name}“" for name in envelope_names)
+        if len(envelope_names) == 1:
+            texts.append(f"Der Umschlag {names} zählt sie dann nicht mehr.")
+        else:
+            texts.append(f"Die Umschläge {names} zählen sie dann nicht mehr.")
+    return " ".join(texts)

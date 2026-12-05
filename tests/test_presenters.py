@@ -6,6 +6,7 @@ from fakes import InMemoryRepository, details, transaction
 
 from finance_dashboard.backend.adapters.formats.gls_bank import FORMAT
 from finance_dashboard.backend.application.account_service import AccountSummary
+from finance_dashboard.backend.application.envelope_service import EnvelopeDetails
 from finance_dashboard.backend.application.import_service import (
     ImportPreview,
     ImportService,
@@ -14,6 +15,7 @@ from finance_dashboard.backend.application.import_service import (
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.analysis import MainSpending, PartSpending, Period
 from finance_dashboard.backend.domain.categories import Category
+from finance_dashboard.backend.domain.envelopes import Envelope, EnvelopeStatus
 from finance_dashboard.backend.domain.ledger import EntryKind, create_ledger
 from finance_dashboard.backend.domain.statements import Balance, Statement
 from finance_dashboard.frontend.design.formatting import format_amount
@@ -29,14 +31,23 @@ from finance_dashboard.frontend.presenters.analysis import (
 )
 from finance_dashboard.frontend.presenters.categories import (
     category_choices,
+)
+from finance_dashboard.frontend.presenters.categories import (
+    delete_consequence as category_delete_consequence,
     color_slots,
 )
 from finance_dashboard.frontend.presenters.columns import CategoryMark, Column
+from finance_dashboard.frontend.presenters.envelopes import (
+    category_options,
+    format_budget,
+    month_totals,
+)
 from finance_dashboard.frontend.presenters.formatting import parse_amount
 from finance_dashboard.frontend.presenters.imports import PreviewResult, load_preview
 from finance_dashboard.frontend.presenters.transactions import (
     KIND_NAMES,
     TRANSACTION_COLUMNS,
+    booked_in,
     create_rows,
 )
 
@@ -215,3 +226,60 @@ def test_refund_of_an_unassigned_purchase_shows_as_unassigned():
         ("Nicht zugeordnet", CategoryMark(None)),
         ("Nicht zugeordnet", CategoryMark(None)),
     ]
+
+
+def test_envelope_options_show_categories_of_other_envelopes():
+    food = Category("food", "Lebenshaltung", color_slot=1)
+    envelopes = [
+        EnvelopeDetails(Envelope("e1", "Wohnen", Decimal("900")), frozenset({"rent"})),
+        EnvelopeDetails(Envelope("e2", "Essen", Decimal("300")), frozenset({"food"})),
+    ]
+    options = category_options([HOME, RENT, food], envelopes, edited_id="e2")
+    assert [(o.name, o.is_subcategory, o.other_envelope) for o in options] == [
+        ("Lebenshaltung", False, None),
+        ("Wohnen", False, None),
+        ("Miete", True, "Wohnen"),
+    ]
+
+
+def test_month_totals_and_budget_format():
+    statuses = [
+        EnvelopeStatus(Envelope("e1", "A", Decimal("100")), Decimal("150")),
+        EnvelopeStatus(Envelope("e2", "B", Decimal("1234.5")), Decimal("34.5")),
+    ]
+    totals = month_totals(statuses)
+    assert (totals.budget, totals.spent, totals.left, totals.overspent) == (
+        Decimal("1334.5"),
+        Decimal("184.5"),
+        Decimal("1200.0"),
+        Decimal("50"),
+    )
+    assert format_budget(Decimal("1234.5")) == "1.234,50"
+    assert parse_amount(format_budget(Decimal("1234.5"))) == Decimal("1234.50")
+
+
+def test_transaction_list_shows_a_refund_where_it_was_booked():
+    entries = create_ledger(
+        [transaction("buy", "card"), transaction("back", "giro", amount="5.00")],
+        set(),
+        {},
+        {"back": "buy"},
+    )
+    assert [e.transaction.id for e in booked_in(entries, {"giro"})] == ["back"]
+    assert [e.account_id for e in entries] == ["card", "card"]
+    assert len(booked_in(entries, None)) == 2
+
+
+def test_category_deletion_names_affected_envelopes():
+    assert category_delete_consequence(0, []) == (
+        "Die Umsätze bleiben erhalten, sind danach aber nicht mehr zugeordnet."
+    )
+    text = category_delete_consequence(2, ["Wohnen"])
+    assert text.startswith("Die 2 Unterkategorien werden ebenfalls gelöscht.")
+    assert text.endswith("Der Umschlag „Wohnen“ zählt sie dann nicht mehr.")
+
+
+def test_category_deletion_names_several_envelopes():
+    assert category_delete_consequence(0, ["A", "B"]).endswith(
+        "Die Umschläge „A“, „B“ zählen sie dann nicht mehr."
+    )

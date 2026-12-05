@@ -4,10 +4,7 @@ from collections.abc import Callable
 
 from PySide6.QtWidgets import QLineEdit, QWidget
 
-from finance_dashboard.backend.application.errors import (
-    InvalidIbanError,
-    InvalidInputError,
-)
+from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.frontend.design.controls import FormField
 from finance_dashboard.frontend.dialogs import FormDialog
@@ -48,6 +45,5 @@ class AccountDialog(FormDialog):
         self.iban_field.set_error("")
 
     def show_error(self, error: InvalidInputError) -> None:
-        is_iban = isinstance(error, InvalidIbanError)
-        field = self.iban_field if is_iban else self.name_field
+        field = self.iban_field if error.field == "iban" else self.name_field
         field.set_error(str(error))

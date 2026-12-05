@@ -20,6 +20,7 @@ class AccountFilter(Button):
         self.setAccessibleName("Konten")
         self._accounts: list[Account] = []
         self._selected_ids: set[str] = set()
+        self._boxes: dict[str, QCheckBox] = {}
         self.setMenu(Menu(parent=self))
         self._update_button()
 
@@ -36,8 +37,18 @@ class AccountFilter(Button):
         self._accounts = accounts
         self._selected_ids &= {account.id for account in accounts}
         self.menu().clear()
+        self._boxes.clear()
         for account in accounts:
             self._add_check_box(account)
+        self._update_button()
+
+    def set_selected_ids(self, account_ids: Iterable[str] | None) -> None:
+        """Select these accounts, or all for None, without emitting selection_changed."""
+        self._selected_ids = set(account_ids or ()) & self._boxes.keys()
+        for account_id, box in self._boxes.items():
+            box.blockSignals(True)
+            box.setChecked(account_id in self._selected_ids)
+            box.blockSignals(False)
         self._update_button()
 
     def _add_check_box(self, account: Account) -> None:
@@ -45,6 +56,7 @@ class AccountFilter(Button):
         box = QCheckBox(_escape(account.name))
         box.setChecked(account.id in self._selected_ids)
         box.toggled.connect(lambda checked: self._select(account.id, checked))
+        self._boxes[account.id] = box
         entry = QWidget()
         layout = QVBoxLayout(entry)
         layout.setContentsMargins(Space.S, Space.XS, Space.L, Space.XS)

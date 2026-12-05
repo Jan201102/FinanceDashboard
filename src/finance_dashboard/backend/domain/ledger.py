@@ -23,13 +23,19 @@ class LedgerEntry:
     """The own amount is the signed part of the amount that counts for the user.
 
     The category is None for unassigned transactions and for transfers. A refund has
-    the category of its purchase.
+    the category and the account of its purchase.
     """
 
     transaction: Transaction
     kind: EntryKind
     category_id: str | None
     own_amount: Decimal
+    purchase_account_id: str | None = None
+
+    @property
+    def account_id(self) -> str:
+        """Return the account the entry counts for: that of the purchase for refunds."""
+        return self.purchase_account_id or self.transaction.account_id
 
     @property
     def accepts_category(self) -> bool:
@@ -53,15 +59,19 @@ def create_ledger(
     IDs by refund ID.
     """
     transactions = list(transactions)
-    existing_ids = {transaction.id for transaction in transactions}
+    accounts = {transaction.id: transaction.account_id for transaction in transactions}
     entries = []
     for transaction in transactions:
         purchase_id = purchases.get(transaction.id)
-        if purchase_id in existing_ids:
-            category_id = categories.get(purchase_id)
-            amount = transaction.details.amount
+        if purchase_id in accounts:
             entries.append(
-                LedgerEntry(transaction, EntryKind.REFUND, category_id, amount)
+                LedgerEntry(
+                    transaction,
+                    EntryKind.REFUND,
+                    categories.get(purchase_id),
+                    transaction.details.amount,
+                    purchase_account_id=accounts[purchase_id],
+                )
             )
         else:
             is_transfer = transaction.id in transfer_ids

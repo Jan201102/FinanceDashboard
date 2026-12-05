@@ -59,7 +59,7 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 - **ANA-2** The user can select a month or a year to analyze and switch to the previous or next one. This is how changes over time are shown in the first version.
 - **ANA-3** A pie chart shows own spending per category for the selected period, including unassigned spending. It shows main categories; clicking one shows its subcategories.
 - **ANA-4** Only own spending counts. Repayments from other people are not income.
-- **ANA-5** The user can link an incoming payment to a purchase as a refund. It reduces the spending of the purchase's category in the month the refund is booked. The refunds of a purchase cannot exceed its amount. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
+- **ANA-5** The user can link an incoming payment to a purchase as a refund. It reduces the spending of the purchase's category in the month the refund is booked, and counts for the account of the purchase. The refunds of a purchase cannot exceed its amount. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
 - **ANA-6** Further chart types can be added in code without changing existing ones.
 
 ## 7. Envelope budgets (Umschlagmethode)

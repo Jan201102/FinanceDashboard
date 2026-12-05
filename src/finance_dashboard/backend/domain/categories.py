@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from typing import Protocol
 
 DEFAULT_CATEGORY_NAMES = ("Wohnen", "Lebenshaltung", "Konsum", "Einkommen")
 # Number of category colors in the design system. A test checks that both agree.
@@ -20,6 +21,13 @@ class Category:
     name: str
     parent_id: str = ""
     color_slot: int | None = None
+
+
+class CategoryLink(Protocol):
+    """Data of the user that refers to a category and is deleted with it."""
+
+    @property
+    def category_id(self) -> str: ...
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,11 @@ from finance_dashboard.backend.domain.categories import (
     Assignment,
     Category,
 )
+from finance_dashboard.backend.domain.envelopes import (
+    Envelope,
+    EnvelopeAccount,
+    EnvelopeCategory,
+)
 from finance_dashboard.backend.domain.refunds import Refund
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
@@ -97,6 +102,36 @@ class AssignmentCodec(Codec):
     def from_row(self, row: dict[str, str]) -> Assignment:
         is_manual = _parse_bool(row, "is_manual")
         return Assignment(row["transaction_id"], row["category_id"], is_manual)
+
+
+class EnvelopeCodec(Codec):
+    columns = ("id", "name", "budget")
+
+    def to_row(self, item: Envelope) -> dict[str, str]:
+        return {"id": item.id, "name": item.name, "budget": format(item.budget, "f")}
+
+    def from_row(self, row: dict[str, str]) -> Envelope:
+        return Envelope(row["id"], row["name"], _parse_amount(row, "budget"))
+
+
+class EnvelopeCategoryCodec(Codec):
+    columns = ("envelope_id", "category_id")
+
+    def to_row(self, item: EnvelopeCategory) -> dict[str, str]:
+        return {"envelope_id": item.envelope_id, "category_id": item.category_id}
+
+    def from_row(self, row: dict[str, str]) -> EnvelopeCategory:
+        return EnvelopeCategory(row["envelope_id"], row["category_id"])
+
+
+class EnvelopeAccountCodec(Codec):
+    columns = ("account_id",)
+
+    def to_row(self, item: EnvelopeAccount) -> dict[str, str]:
+        return {"account_id": item.account_id}
+
+    def from_row(self, row: dict[str, str]) -> EnvelopeAccount:
+        return EnvelopeAccount(row["account_id"])
 
 
 class RefundCodec(Codec):

@@ -7,6 +7,11 @@ from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.application.settings import Setting
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
 from finance_dashboard.backend.domain.categories import Assignment, Category
+from finance_dashboard.backend.domain.envelopes import (
+    Envelope,
+    EnvelopeAccount,
+    EnvelopeCategory,
+)
 from finance_dashboard.backend.domain.refunds import Refund
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
@@ -60,6 +65,9 @@ def test_is_empty_before_the_first_save(repositories):
         ("assignments", Assignment("t1", "", True)),
         ("settings", Setting("key", "value")),
         ("refunds", Refund("t2", "t1")),
+        ("envelopes", Envelope("e1", "Haushalt; Essen", Decimal("320.50"))),
+        ("envelope_categories", EnvelopeCategory("e1", "c1")),
+        ("envelope_accounts", EnvelopeAccount("a1")),
     ],
 )
 def test_loads_what_was_saved(repositories, name, item):

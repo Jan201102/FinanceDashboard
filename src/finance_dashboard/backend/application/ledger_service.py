@@ -37,7 +37,10 @@ class LedgerService:
         self._refunds = refunds
 
     def entries(self, account_ids: Collection[str] | None = None) -> list[LedgerEntry]:
-        """Return the entries of the given accounts, or of all accounts for None."""
+        """Return the entries that count for the given accounts, or for all for None.
+
+        A refund counts for the account of its purchase, wherever it was booked.
+        """
         # Transfers can only be detected with the transactions of all accounts.
         transactions = self._transactions.load()
         refunds = self._valid_refunds(transactions)
@@ -56,7 +59,7 @@ class LedgerService:
         return [
             entry
             for entry in ledger
-            if account_ids is None or entry.transaction.account_id in account_ids
+            if account_ids is None or entry.account_id in account_ids
         ]
 
     def set_transfer(self, transaction_ids: Collection[str], is_transfer: bool) -> None:

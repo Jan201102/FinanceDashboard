@@ -12,6 +12,7 @@ from finance_dashboard.backend.domain.categories import (
     category_tree,
     with_colors,
 )
+from finance_dashboard.backend.domain.envelopes import EnvelopeCategory
 from finance_dashboard.frontend.design.tokens import DARK, LIGHT
 
 HOME = Category("home", "Wohnen")
@@ -35,10 +36,18 @@ def assignments():
 
 
 @pytest.fixture
-def service(categories, assignments):
+def envelope_links():
+    return InMemoryRepository(
+        EnvelopeCategory("rent-envelope", "rent"),
+        EnvelopeCategory("living-envelope", "living"),
+    )
+
+
+@pytest.fixture
+def service(categories, assignments, envelope_links):
     # The default categories were created before, so that prepare() keeps them away.
     settings = Settings(InMemoryRepository(Setting("default_categories_created", "1")))
-    return CategoryService(categories, assignments, settings)
+    return CategoryService(categories, [assignments, envelope_links], settings)
 
 
 def names(service):
@@ -47,7 +56,7 @@ def names(service):
 
 def test_default_categories_do_not_return_after_deletion():
     service = CategoryService(
-        InMemoryRepository(), InMemoryRepository(), Settings(InMemoryRepository())
+        InMemoryRepository(), [InMemoryRepository()], Settings(InMemoryRepository())
     )
     service.prepare()
     assert names(service) == ["Wohnen", "Lebenshaltung", "Konsum", "Einkommen"]
@@ -60,7 +69,7 @@ def test_default_categories_do_not_return_after_deletion():
 def test_interrupted_creation_of_defaults_can_be_repeated():
     settings = InMemoryRepository()
     service = CategoryService(
-        InMemoryRepository(), InMemoryRepository(), Settings(settings)
+        InMemoryRepository(), [InMemoryRepository()], Settings(settings)
     )
     settings.fails_to_save = True
     with pytest.raises(StorageError):
@@ -104,6 +113,11 @@ def test_delete_makes_transactions_unassigned(service, assignments):
     service.delete("home")
     assert service.categories() == (LIVING,)
     assert [a.transaction_id for a in assignments.items] == ["t3", "t4"]
+
+
+def test_delete_removes_the_category_from_its_envelope(service, envelope_links):
+    service.delete("home")
+    assert envelope_links.items == (EnvelopeCategory("living-envelope", "living"),)
 
 
 def test_interrupted_delete_leaves_no_assignment_to_a_missing_category(

@@ -8,6 +8,7 @@ from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.application.category_service import CategoryService
+from finance_dashboard.backend.application.envelope_service import EnvelopeService
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.refund_service import RefundService
@@ -22,3 +23,4 @@ class Services:
     categorization: CategorizationService
     analysis: AnalysisService
     refunds: RefundService
+    envelopes: EnvelopeService

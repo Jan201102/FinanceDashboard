@@ -11,6 +11,8 @@ from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.application.category_service import CategoryService
+from finance_dashboard.backend.application.envelope_service import EnvelopeService
+from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.frontend.design.controls import (
     Button,
@@ -22,7 +24,12 @@ from finance_dashboard.frontend.design.display import Card, EmptyState
 from finance_dashboard.frontend.design.tables import category_dot
 from finance_dashboard.frontend.design.theme import on_theme
 from finance_dashboard.frontend.design.tokens import Size
-from finance_dashboard.frontend.dialogs import confirm_delete, run_dialog, try_action
+from finance_dashboard.frontend.dialogs import (
+    confirm_delete,
+    run_dialog,
+    show_problem,
+    try_action,
+)
 from finance_dashboard.frontend.name_dialog import NameDialog
 from finance_dashboard.frontend.presenters.categories import (
     color_slots,
@@ -44,13 +51,17 @@ class ClickOnlyComboBox(ComboBox):
 
 class CategoriesView(View):
     def __init__(
-        self, categories: CategoryService, categorization: CategorizationService
+        self,
+        categories: CategoryService,
+        categorization: CategorizationService,
+        envelopes: EnvelopeService,
     ) -> None:
         super().__init__("Kategorien")
         self.create_button = Button("Kategorie &anlegen", Variant.PRIMARY, "plus")
         self.set_main_action(self.create_button)
         self._categories = categories
         self._categorization = categorization
+        self._envelopes = envelopes
         self._color_slots: dict[str, int] = {}
 
         self.create_sub_button = Button("&Unterkategorie anlegen", icon="plus")
@@ -184,7 +195,15 @@ class CategoriesView(View):
     def _delete(self) -> None:
         (item,) = self.tree.selectedItems()
         category = item.data(0, CATEGORY_ROLE)
-        consequence = delete_consequence(item.childCount())
+        deleted_ids = {category.id} | {
+            item.child(i).data(0, CATEGORY_ROLE).id for i in range(item.childCount())
+        }
+        try:
+            affected = self._envelopes.envelopes_counting(deleted_ids)
+        except StorageError as error:
+            show_problem(self, str(error))
+            return
+        consequence = delete_consequence(item.childCount(), affected)
         if confirm_delete(self, delete_question(category), consequence):
             try_action(self, partial(self._categories.delete, category.id))
             # Also after an error, because a part may have been deleted.

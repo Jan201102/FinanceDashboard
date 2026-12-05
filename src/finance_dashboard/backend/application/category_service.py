@@ -1,6 +1,6 @@
 """Management of categories (CAT-1 to CAT-3)."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from uuid import uuid4
 
@@ -9,8 +9,8 @@ from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.application.settings import Settings
 from finance_dashboard.backend.domain.categories import (
     DEFAULT_CATEGORY_NAMES,
-    Assignment,
     Category,
+    CategoryLink,
     with_colors,
 )
 
@@ -18,14 +18,16 @@ DEFAULTS_CREATED = "default_categories_created"
 
 
 class CategoryService:
+    """The links are all repositories whose items refer to categories."""
+
     def __init__(
         self,
         categories: Repository[Category],
-        assignments: Repository[Assignment],
+        links: Sequence[Repository[CategoryLink]],
         settings: Settings,
     ) -> None:
         self._categories = categories
-        self._assignments = assignments
+        self._links = tuple(links)
         self._settings = settings
 
     def categories(self) -> tuple[Category, ...]:
@@ -76,9 +78,11 @@ class CategoryService:
         categories = self._categories.load()
         deleted_ids = {c.id for c in categories if category_id in (c.id, c.parent_id)}
         # Links go first, so an interruption never leaves links without a target.
-        self._assignments.save(
-            a for a in self._assignments.load() if a.category_id not in deleted_ids
-        )
+        for repository in self._links:
+            links = repository.load()
+            repository.save(
+                link for link in links if link.category_id not in deleted_ids
+            )
         self._categories.save(c for c in categories if c.id not in deleted_ids)
 
 

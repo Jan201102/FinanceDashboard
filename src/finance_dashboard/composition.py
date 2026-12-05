@@ -13,6 +13,9 @@ from finance_dashboard.backend.adapters.storage.codecs import (
     AccountCodec,
     AssignmentCodec,
     CategoryCodec,
+    EnvelopeAccountCodec,
+    EnvelopeCategoryCodec,
+    EnvelopeCodec,
     RefundCodec,
     SettingCodec,
     TransactionCodec,
@@ -25,6 +28,7 @@ from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.application.category_service import CategoryService
+from finance_dashboard.backend.application.envelope_service import EnvelopeService
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import Repository
@@ -33,6 +37,11 @@ from finance_dashboard.backend.application.services import Services
 from finance_dashboard.backend.application.settings import Setting, Settings
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
 from finance_dashboard.backend.domain.categories import Assignment, Category
+from finance_dashboard.backend.domain.envelopes import (
+    Envelope,
+    EnvelopeAccount,
+    EnvelopeCategory,
+)
 from finance_dashboard.backend.domain.refunds import Refund
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -50,6 +59,9 @@ class Repositories:
     assignments: Repository[Assignment]
     settings: Repository[Setting]
     refunds: Repository[Refund]
+    envelopes: Repository[Envelope]
+    envelope_categories: Repository[EnvelopeCategory]
+    envelope_accounts: Repository[EnvelopeAccount]
 
 
 def data_directory() -> Path:
@@ -72,6 +84,13 @@ def create_repositories(directory: Path) -> Repositories:
         assignments=CsvRepository(directory / "assignments.csv", AssignmentCodec()),
         settings=CsvRepository(directory / "settings.csv", SettingCodec()),
         refunds=CsvRepository(directory / "refunds.csv", RefundCodec()),
+        envelopes=CsvRepository(directory / "envelopes.csv", EnvelopeCodec()),
+        envelope_categories=CsvRepository(
+            directory / "envelope_categories.csv", EnvelopeCategoryCodec()
+        ),
+        envelope_accounts=CsvRepository(
+            directory / "envelope_accounts.csv", EnvelopeAccountCodec()
+        ),
     )
 
 
@@ -113,10 +132,18 @@ def create_services(repositories: Repositories) -> Services:
         ledger=ledger,
         categories=CategoryService(
             categories=repositories.categories,
-            assignments=repositories.assignments,
+            links=[repositories.assignments, repositories.envelope_categories],
             settings=settings,
         ),
         categorization=categorization,
         analysis=AnalysisService(ledger, repositories.categories),
         refunds=RefundService(ledger, repositories.refunds),
+        envelopes=EnvelopeService(
+            ledger=ledger,
+            accounts=repositories.accounts,
+            categories=repositories.categories,
+            envelopes=repositories.envelopes,
+            envelope_categories=repositories.envelope_categories,
+            envelope_accounts=repositories.envelope_accounts,
+        ),
     )
