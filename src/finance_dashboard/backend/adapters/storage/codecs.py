@@ -12,6 +12,7 @@ from finance_dashboard.backend.domain.categories import (
     Assignment,
     Category,
 )
+from finance_dashboard.backend.domain.refunds import Refund
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -96,6 +97,16 @@ class AssignmentCodec(Codec):
     def from_row(self, row: dict[str, str]) -> Assignment:
         is_manual = _parse_bool(row, "is_manual")
         return Assignment(row["transaction_id"], row["category_id"], is_manual)
+
+
+class RefundCodec(Codec):
+    columns = ("refund_id", "purchase_id")
+
+    def to_row(self, item: Refund) -> dict[str, str]:
+        return {"refund_id": item.refund_id, "purchase_id": item.purchase_id}
+
+    def from_row(self, row: dict[str, str]) -> Refund:
+        return Refund(row["refund_id"], row["purchase_id"])
 
 
 class SettingCodec(Codec):

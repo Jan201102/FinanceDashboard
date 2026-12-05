@@ -25,10 +25,10 @@ class InMemoryRepository:
         self.items = tuple(items)
 
 
-def details(amount="-10.00", day=15, month=8, iban="", purpose="Einkauf"):
+def details(amount="-10.00", day=15, month=8, iban="", purpose="Einkauf", year=2025):
     return StatementTransaction(
-        booking_date=date(2025, month, day),
-        value_date=date(2025, month, day),
+        booking_date=date(year, month, day),
+        value_date=date(year, month, day),
         amount=Decimal(amount),
         counterparty="Bäckerei Beispiel",
         counterparty_iban=iban,

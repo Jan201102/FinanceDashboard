@@ -34,7 +34,8 @@ class CategoryShare:
 class CategoryChart(QWidget):
     """A ring chart of spending per category with a legend of all values."""
 
-    category_clicked = Signal(str)
+    category_clicked = Signal(int)
+    """Contains the position of the share, because names need not be unique."""
 
     def __init__(self, shares: list[CategoryShare]) -> None:
         super().__init__()
@@ -43,8 +44,8 @@ class CategoryChart(QWidget):
         self._series = QPieSeries()
         self._series.setHoleSize(0.64)
         self._series.setPieSize(0.96)
-        for share in shares:
-            self._add_slice(share)
+        for position, share in enumerate(shares):
+            self._add_slice(position, share)
 
         chart = QChart()
         chart.addSeries(self._series)
@@ -63,7 +64,7 @@ class CategoryChart(QWidget):
         layout.addLayout(self._create_legend(), 1)
         on_theme(self, self._update_colors)
 
-    def _add_slice(self, share: CategoryShare) -> None:
+    def _add_slice(self, position: int, share: CategoryShare) -> None:
         pie_slice = QPieSlice(share.name, float(share.amount))
         pie_slice.hovered.connect(
             lambda inside: (
@@ -72,7 +73,7 @@ class CategoryChart(QWidget):
                 else self._show_center("Ausgaben", self._total)
             )
         )
-        pie_slice.clicked.connect(lambda: self.category_clicked.emit(share.name))
+        pie_slice.clicked.connect(lambda: self.category_clicked.emit(position))
         self._series.append(pie_slice)
 
     def _create_legend(self) -> QVBoxLayout:
@@ -82,11 +83,12 @@ class CategoryChart(QWidget):
         grid.setColumnStretch(0, 1)
         right = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
         for row, share in enumerate(self._shares):
-            button = Button(share.name, Variant.GHOST)
+            # Otherwise, Qt uses & as the mark of a keyboard shortcut.
+            button = Button(share.name.replace("&", "&&"), Variant.GHOST)
             button.setProperty("legend", True)
             button.setIconSize(QSize(Size.DOT, Size.DOT))
             button.clicked.connect(
-                lambda _=False, name=share.name: self.category_clicked.emit(name)
+                lambda _=False, position=row: self.category_clicked.emit(position)
             )
             self._legend_buttons.append(button)
             percent = f"{share.amount / self._total:.0%}".replace(

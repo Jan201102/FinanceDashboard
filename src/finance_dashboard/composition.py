@@ -13,12 +13,14 @@ from finance_dashboard.backend.adapters.storage.codecs import (
     AccountCodec,
     AssignmentCodec,
     CategoryCodec,
+    RefundCodec,
     SettingCodec,
     TransactionCodec,
     TransferCorrectionCodec,
 )
 from finance_dashboard.backend.adapters.storage.csv_repository import CsvRepository
 from finance_dashboard.backend.application.account_service import AccountService
+from finance_dashboard.backend.application.analysis_service import AnalysisService
 from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
@@ -26,10 +28,12 @@ from finance_dashboard.backend.application.category_service import CategoryServi
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import Repository
+from finance_dashboard.backend.application.refund_service import RefundService
 from finance_dashboard.backend.application.services import Services
 from finance_dashboard.backend.application.settings import Setting, Settings
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
 from finance_dashboard.backend.domain.categories import Assignment, Category
+from finance_dashboard.backend.domain.refunds import Refund
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
 
@@ -45,6 +49,7 @@ class Repositories:
     categories: Repository[Category]
     assignments: Repository[Assignment]
     settings: Repository[Setting]
+    refunds: Repository[Refund]
 
 
 def data_directory() -> Path:
@@ -66,6 +71,7 @@ def create_repositories(directory: Path) -> Repositories:
         categories=CsvRepository(directory / "categories.csv", CategoryCodec()),
         assignments=CsvRepository(directory / "assignments.csv", AssignmentCodec()),
         settings=CsvRepository(directory / "settings.csv", SettingCodec()),
+        refunds=CsvRepository(directory / "refunds.csv", RefundCodec()),
     )
 
 
@@ -77,6 +83,7 @@ def create_services(repositories: Repositories) -> Services:
         transfer_corrections=repositories.transfer_corrections,
         categories=repositories.categories,
         assignments=repositories.assignments,
+        refunds=repositories.refunds,
     )
     categorization = CategorizationService(
         algorithms=available_algorithms(),
@@ -90,7 +97,11 @@ def create_services(repositories: Repositories) -> Services:
             accounts=repositories.accounts,
             balances=repositories.balances,
             transactions=repositories.transactions,
-            links=[repositories.transfer_corrections, repositories.assignments],
+            links=[
+                repositories.transfer_corrections,
+                repositories.assignments,
+                repositories.refunds,
+            ],
         ),
         imports=ImportService(
             formats=available_formats(),
@@ -106,4 +117,6 @@ def create_services(repositories: Repositories) -> Services:
             settings=settings,
         ),
         categorization=categorization,
+        analysis=AnalysisService(ledger, repositories.categories),
+        refunds=RefundService(ledger, repositories.refunds),
     )

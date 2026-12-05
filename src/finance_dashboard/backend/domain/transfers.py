@@ -1,7 +1,7 @@
 """Detection of transfers between the user's own accounts (IMP-7)."""
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -27,12 +27,18 @@ def find_transfers(
     accounts: Iterable[Account],
     transactions: Iterable[Transaction],
     corrections: Iterable[TransferCorrection],
+    linked_ids: Collection[str] = (),
 ) -> set[str]:
-    """Return the IDs of all transactions that are transfers."""
+    """Return the IDs of all transactions that are transfers.
+
+    Transactions the user linked otherwise, e.g. as a refund, are never transfers.
+    """
     decisions = {c.transaction_id: c.is_transfer for c in corrections}
     ibans = {account.id: normalize_iban(account.iban) for account in accounts}
     # A transaction the user excluded must not mark its counterpart as a transfer.
-    candidates = [t for t in transactions if decisions.get(t.id, True)]
+    candidates = [
+        t for t in transactions if decisions.get(t.id, True) and t.id not in linked_ids
+    ]
 
     marked = {t.id for t in candidates if decisions.get(t.id)}
     by_iban = _find_by_iban(candidates, ibans)

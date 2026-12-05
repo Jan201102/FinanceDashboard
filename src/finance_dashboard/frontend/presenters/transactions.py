@@ -20,6 +20,7 @@ KIND_NAMES = {
     EntryKind.EXPENSE: "Ausgabe",
     EntryKind.INCOME: "Einnahme",
     EntryKind.TRANSFER: "Umbuchung",
+    EntryKind.REFUND: "Erstattung",
 }
 
 
@@ -101,6 +102,7 @@ def _describe_category(
     if entry.category_id is not None:
         choice = choices[entry.category_id]
         return choice.full_name, CategoryMark(choice.color_slot)
-    if entry.is_unassigned:
+    # A refund of an unassigned purchase counts as unassigned as well.
+    if entry.is_unassigned or entry.kind is EntryKind.REFUND:
         return UNASSIGNED_NAME, CategoryMark(None)
     return "", None

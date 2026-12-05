@@ -15,13 +15,15 @@ class EntryKind(Enum):
     EXPENSE = auto()
     INCOME = auto()
     TRANSFER = auto()
+    REFUND = auto()
 
 
 @dataclass(frozen=True)
 class LedgerEntry:
     """The own amount is the signed part of the amount that counts for the user.
 
-    The category is None for unassigned transactions and for transfers.
+    The category is None for unassigned transactions and for transfers. A refund has
+    the category of its purchase.
     """
 
     transaction: Transaction
@@ -43,17 +45,29 @@ def create_ledger(
     transactions: Iterable[Transaction],
     transfer_ids: Collection[str],
     categories: Mapping[str, str],
+    purchases: Mapping[str, str],
 ) -> list[LedgerEntry]:
     """Create one entry per transaction. IDs of deleted transactions are ignored.
 
-    The categories are the category IDs by transaction ID.
+    The categories are the category IDs by transaction ID, the purchases the purchase
+    IDs by refund ID.
     """
-    return [
-        _create_entry(
-            transaction, transaction.id in transfer_ids, categories.get(transaction.id)
-        )
-        for transaction in transactions
-    ]
+    transactions = list(transactions)
+    existing_ids = {transaction.id for transaction in transactions}
+    entries = []
+    for transaction in transactions:
+        purchase_id = purchases.get(transaction.id)
+        if purchase_id in existing_ids:
+            category_id = categories.get(purchase_id)
+            amount = transaction.details.amount
+            entries.append(
+                LedgerEntry(transaction, EntryKind.REFUND, category_id, amount)
+            )
+        else:
+            is_transfer = transaction.id in transfer_ids
+            category_id = categories.get(transaction.id)
+            entries.append(_create_entry(transaction, is_transfer, category_id))
+    return entries
 
 
 def _create_entry(

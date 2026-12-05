@@ -3,12 +3,14 @@
 from dataclasses import dataclass
 
 from finance_dashboard.backend.application.account_service import AccountService
+from finance_dashboard.backend.application.analysis_service import AnalysisService
 from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.application.category_service import CategoryService
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
+from finance_dashboard.backend.application.refund_service import RefundService
 
 
 @dataclass(frozen=True)
@@ -18,3 +20,5 @@ class Services:
     ledger: LedgerService
     categories: CategoryService
     categorization: CategorizationService
+    analysis: AnalysisService
+    refunds: RefundService

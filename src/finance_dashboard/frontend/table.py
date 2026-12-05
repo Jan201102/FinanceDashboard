@@ -136,6 +136,11 @@ class RowTable[T](DataTable):
             self._set_current(new_ids.index(current_id), column)
         self._select_ids(selected_ids)
 
+    def fit_to_rows(self) -> None:
+        """Take only the height of the rows, for short tables inside a card."""
+        rows = self._model.rowCount() * self.verticalHeader().defaultSectionSize()
+        self.setFixedHeight(self.horizontalHeader().sizeHint().height() + rows + 2)
+
     def enable_sorting(self, column: int, order: Qt.SortOrder) -> None:
         """Let the user sort, starting with the given column."""
         self.horizontalHeader().setSortIndicator(column, order)

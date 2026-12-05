@@ -7,19 +7,27 @@ import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox
+from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox, QWidget
 from test_gls_bank import HEADER, row
 from test_gls_bank_2021 import HEADER as HEADER_2021
 from test_gls_bank_2021 import row as row_2021
 
+from finance_dashboard.backend.domain.analysis import Period
+from finance_dashboard.backend.domain.ledger import EntryKind
 from finance_dashboard.composition import create_repositories, create_services
 from finance_dashboard.frontend.account_dialog import AccountDialog
+from finance_dashboard.frontend.charts import available_charts
+from finance_dashboard.frontend.charts.pie import PieChart
+from finance_dashboard.frontend.design.controls import Button
 from finance_dashboard.frontend.design.dialogs import DeleteDialog
+from finance_dashboard.frontend.design.display import EmptyState
 from finance_dashboard.frontend.design.theme import ThemeMode, theme
 from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.main_window import MainWindow
 from finance_dashboard.frontend.name_dialog import NameDialog
+from finance_dashboard.frontend.presenters.analysis import Share
 from finance_dashboard.frontend.presenters.formatting import parse_amount
+from finance_dashboard.frontend.refund_dialog import RefundDialog
 
 # A modal dialog would block a test forever, so the tests replace exec.
 
@@ -105,11 +113,11 @@ def test_corrects_transfer_and_keeps_selection(window, services, import_file):
     view = window.transactions_view
     view.data_changed.emit()
     view.table.selectRow(1)
-    assert view.mark_button.isEnabled() and not view.unmark_button.isEnabled()
-    view.mark_button.click()
+    assert view.mark_action.isEnabled() and not view.unmark_action.isEnabled()
+    view.mark_action.trigger()
     assert [row.is_transfer for row in view.table.rows()] == [False, True]
     assert [row.is_transfer for row in view.table.selected_rows()] == [True]
-    assert view.unmark_button.isEnabled() and not view.mark_button.isEnabled()
+    assert view.unmark_action.isEnabled() and not view.mark_action.isEnabled()
 
 
 def test_selection_follows_sorting(window, services, import_file):
@@ -145,7 +153,7 @@ def test_filters_accounts(window, services, import_file):
 def test_import_without_account_leads_to_accounts(window, warnings):
     window.transactions_view.import_button.click()
     assert warnings == ["Lege zuerst ein Konto an."]
-    assert window.pages.currentWidget() is window.accounts_view
+    assert window.current_view() is window.accounts_view
 
 
 def test_creates_and_renames_account(window, monkeypatch):
@@ -259,7 +267,7 @@ def test_transfer_gets_no_category(window, services, import_file):
     view = window.transactions_view
     view.data_changed.emit()
     view.table.selectRow(0)
-    view.mark_button.click()
+    view.mark_action.trigger()
     assert not view.table.category_button.isEnabled()
     view.table.selectAll()
     choose_category(view, "Konsum")
@@ -507,3 +515,202 @@ def test_all_views_follow_the_theme(qapp, window, services, import_file):
                 assert not window.grab().isNull()
     finally:
         theme.set_mode(ThemeMode.LIGHT)
+
+
+@pytest.fixture
+def purchase_and_refund(window, services, import_file):
+    """A purchase in July and its partial refund in August, plus rent in August."""
+    services.accounts.create("Girokonto")
+    rows = [
+        row("10.07.2025", amount="-60,00"),
+        row("12.08.2025", amount="25,00"),
+        row("01.08.2025", amount="-800,00"),
+    ]
+    import_file(HEADER + "".join(rows)).accept()
+    categories = {c.name: c.id for c in services.categories.categories()}
+    entries = {e.transaction.details.amount: e for e in services.ledger.entries()}
+    services.categorization.set_category(
+        {entries[Decimal("-60.00")].transaction.id}, categories["Konsum"]
+    )
+    services.categorization.set_category(
+        {entries[Decimal("-800.00")].transaction.id}, categories["Wohnen"]
+    )
+    window.accounts_view.data_changed.emit()
+    return entries
+
+
+def test_links_and_unlinks_a_refund(window, monkeypatch, purchase_and_refund):
+    def exec_dialog(dialog):
+        assert len(dialog.table.rows()) == 2
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(RefundDialog, "exec", exec_dialog)
+    view = window.transactions_view
+    view.table.selectRow(0)
+    assert view.table.selected_rows()[0].details.amount == Decimal("25.00")
+    assert view.link_refund_action.isEnabled()
+    view.link_refund_action.trigger()
+    (refund,) = view.table.selected_rows()
+    assert (refund.entry.kind, refund.category_name) == (EntryKind.REFUND, "Wohnen")
+    assert view.unlink_refund_action.isEnabled()
+    assert not view.table.category_button.isEnabled()
+    view.unlink_refund_action.trigger()
+    assert view.table.selected_rows()[0].entry.kind is EntryKind.INCOME
+
+
+def test_linked_transactions_cannot_be_marked_as_transfer(
+    window, services, purchase_and_refund, warnings
+):
+    refund = purchase_and_refund[Decimal("25.00")].transaction.id
+    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
+    services.refunds.link(refund, purchase)
+    window.accounts_view.data_changed.emit()
+    view = window.transactions_view
+    view.table.selectRow(0)
+    assert view.table.selected_rows()[0].entry.kind is EntryKind.REFUND
+    assert not view.mark_action.isEnabled()
+    # A purchase with a refund looks like any expense, so the backend explains it.
+    position = [row.id for row in view.table.rows()].index(purchase)
+    view.table.selectRow(position)
+    view.mark_action.trigger()
+    assert "Erstattung" in warnings[0]
+
+
+def test_analysis_shows_the_month_of_the_latest_transaction(
+    window, services, purchase_and_refund
+):
+    view = window.analysis_view
+    window.show_view(view)
+    assert view.period == Period(2025, 8)
+    assert view.chart_area.currentWidget() is not None
+    assert view.not_drawn_table.isHidden()
+
+    view.period_switcher.moved.emit(-1)
+    assert view.period == Period(2025, 7)
+    view.unit_control._group.button(1).click()
+    assert view.period == Period(2025)
+    assert view.period_switcher._text.text() == "2025"
+
+
+def test_category_with_more_refunds_is_listed_beside_the_chart(
+    window, services, purchase_and_refund
+):
+    refund = purchase_and_refund[Decimal("25.00")].transaction.id
+    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
+    services.refunds.link(refund, purchase)
+    window.accounts_view.data_changed.emit()
+    view = window.analysis_view
+    window.show_view(view)
+    assert [share.name for share in view.not_drawn_table.rows()] == ["Konsum"]
+    assert not view.not_drawn_table.isHidden()
+
+
+def test_clicking_a_category_shows_its_parts(window, services, purchase_and_refund):
+    home = next(c for c in services.categories.categories() if c.name == "Wohnen")
+    view = window.analysis_view
+    window.show_view(view)
+    view.select(home.id)
+    assert not view.detail_card.isHidden()
+    assert [row.name for row in view.detail_table.rows()] == ["Ohne Unterkategorie"]
+    view.period_switcher.moved.emit(-1)
+    assert view.detail_card.isHidden()
+
+
+def test_empty_period_says_what_to_do(window, services, purchase_and_refund):
+    view = window.analysis_view
+    window.show_view(view)
+    view.period_switcher.moved.emit(1)
+    assert isinstance(view.chart_area.currentWidget(), EmptyState)
+
+
+def test_pie_chart_reports_clicks_with_the_category_key(qapp):
+    shares = [
+        Share("home", "Wohnen", Decimal("10"), 0),
+        Share(None, "Offen", Decimal("5"), None),
+    ]
+    clicked = []
+    widget = PieChart().create(shares, clicked.append)
+    widget.category_clicked.emit(1)
+    assert clicked == [None]
+    assert isinstance(available_charts()[0], PieChart)
+
+
+def test_actions_button_is_disabled_without_selection(window, services, import_file):
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row()).accept()
+    view = window.transactions_view
+    view.data_changed.emit()
+    view.table.clearSelection()
+    assert not view.actions_button.isEnabled()
+    view.table.selectRow(0)
+    assert view.actions_button.isEnabled()
+
+
+def test_legend_shows_an_ampersand(qapp):
+    shares = [Share("a", "Essen & Trinken", Decimal("10"), 0)]
+    widget = PieChart().create(shares, lambda key: None)
+    buttons = [b for b in widget.findChildren(Button) if b.property("legend")]
+    assert [b.text() for b in buttons] == ["Essen && Trinken"]
+
+
+@pytest.mark.parametrize("chart", available_charts(), ids=lambda chart: chart.name)
+def test_every_chart_draws_shares_and_reports_their_key(qapp, chart):
+    shares = [Share("home", "Wohnen", Decimal("10"), 0)]
+    assert chart.name
+    assert isinstance(chart.create(shares, lambda key: None), QWidget)
+
+
+def test_switching_back_from_the_year_keeps_the_month(window, purchase_and_refund):
+    view = window.analysis_view
+    window.show_view(view)
+    years, months = view.unit_control._group.button(1), view.unit_control._group.button(
+        0
+    )
+    years.click()
+    months.click()
+    assert view.period == Period(2025, 8)
+
+
+def test_category_beside_the_chart_can_be_opened(window, services, purchase_and_refund):
+    refund = purchase_and_refund[Decimal("25.00")].transaction.id
+    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
+    services.refunds.link(refund, purchase)
+    window.accounts_view.data_changed.emit()
+    view = window.analysis_view
+    window.show_view(view)
+    view.not_drawn_table.selectRow(0)
+    view.not_drawn_table.activated.emit(view.not_drawn_table.model().index(0, 0))
+    assert view.detail_title.text().startswith("Konsum")
+
+
+def test_analysis_moves_to_the_first_imported_data(window, services, import_file):
+    view = window.analysis_view
+    window.show_view(view)
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row("15.03.2021")).accept()
+    window.accounts_view.data_changed.emit()
+    assert view.period == Period(2021, 3)
+
+
+def test_mixed_selection_with_a_refund_can_be_marked(
+    window, services, purchase_and_refund
+):
+    refund = purchase_and_refund[Decimal("25.00")].transaction.id
+    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
+    services.refunds.link(refund, purchase)
+    window.accounts_view.data_changed.emit()
+    view = window.transactions_view
+    view.table.selectAll()
+    rent = purchase_and_refund[Decimal("-800.00")].transaction.id
+    for position, row_ in enumerate(view.table.rows()):
+        if row_.id == purchase:
+            view.table.selectionModel().select(
+                view.table.model().index(position, 0),
+                view.table.selectionModel().SelectionFlag.Deselect
+                | view.table.selectionModel().SelectionFlag.Rows,
+            )
+    view.mark_action.trigger()
+    kinds = {row_.id: row_.entry.kind for row_ in view.table.rows()}
+    assert kinds[rent] is EntryKind.TRANSFER
+    assert kinds[refund] is EntryKind.REFUND

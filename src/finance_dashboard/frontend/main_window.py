@@ -1,8 +1,11 @@
 """Main application window."""
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QMainWindow,
+    QScrollArea,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -11,6 +14,7 @@ from PySide6.QtWidgets import (
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.application.services import Services
 from finance_dashboard.frontend.accounts_view import AccountsView
+from finance_dashboard.frontend.analysis_view import AnalysisView
 from finance_dashboard.frontend.categories_view import CategoriesView
 from finance_dashboard.frontend.design.controls import Button
 from finance_dashboard.frontend.design.display import Level
@@ -42,6 +46,7 @@ class MainWindow(QMainWindow):
             services.ledger,
             services.categories,
             services.categorization,
+            services.refunds,
         )
         self.unassigned_view = UnassignedView(
             services.accounts,
@@ -49,6 +54,7 @@ class MainWindow(QMainWindow):
             services.categories,
             services.categorization,
         )
+        self.analysis_view = AnalysisView(services.accounts, services.analysis)
         self.categories_view = CategoriesView(
             services.categories, services.categorization
         )
@@ -56,6 +62,7 @@ class MainWindow(QMainWindow):
         entries: list[tuple[str, str, View]] = [
             ("list", "Umsätze", self.transactions_view),
             ("inbox", "Nicht zugeordnet", self.unassigned_view),
+            ("overview", "Auswertung", self.analysis_view),
             ("tag", "Kategorien", self.categories_view),
             ("account", "Konten", self.accounts_view),
         ]
@@ -64,7 +71,7 @@ class MainWindow(QMainWindow):
         self.sidebar = Sidebar([(icon, title) for icon, title, _ in entries])
         self.pages = QStackedWidget()
         for view in self._views:
-            self.pages.addWidget(view)
+            self.pages.addWidget(_scrollable(view))
             view.data_changed.connect(self._refresh_all)
         self.message_area = MessageArea()
         # In line with the cards of the views.
@@ -77,6 +84,9 @@ class MainWindow(QMainWindow):
 
     def show_view(self, view: View) -> None:
         self.sidebar.setCurrentRow(self._views.index(view))
+
+    def current_view(self) -> View:
+        return self._views[self.pages.currentIndex()]
 
     def _create_content(self) -> QWidget:
         main = QVBoxLayout()
@@ -100,7 +110,7 @@ class MainWindow(QMainWindow):
         self._refresh_visible()
 
     def _refresh_visible(self) -> None:
-        view = self.pages.currentWidget()
+        view = self.current_view()
         problems: list[str] = []
         if view in self._outdated_views:
             for load in (self._services.categories.prepare, view.refresh):
@@ -142,3 +152,17 @@ class MainWindow(QMainWindow):
         run_dialog(ImportDialog(self._services.imports, accounts, self))
         # Also after canceling, because a failed import may have saved a part.
         self._refresh_all()
+
+
+def _scrollable(view: View) -> QScrollArea:
+    """Let a view scroll if its content is higher than the window.
+
+    The view gets the role of a page, so that it shows the window background.
+    """
+    area = QScrollArea()
+    area.setWidget(view)
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+    view.setProperty("role", "page")
+    return area
