@@ -2,41 +2,37 @@
 
 from collections.abc import Callable
 
-from PySide6.QtWidgets import (
-    QDialog,
-    QDialogButtonBox,
-    QFormLayout,
-    QLineEdit,
-    QWidget,
-)
+from PySide6.QtWidgets import QLineEdit, QWidget
 
-from finance_dashboard.frontend.dialogs import try_action
+from finance_dashboard.backend.application.errors import InvalidInputError
+from finance_dashboard.frontend.design.controls import FormField
+from finance_dashboard.frontend.dialogs import FormDialog
 
 
-class NameDialog(QDialog):
-    """Stays open until save(name) accepts the input."""
+class NameDialog(FormDialog):
+    """Calls save(name), which can reject the name."""
 
     def __init__(
-        self, title: str, name: str, save: Callable[[str], object], parent: QWidget
+        self,
+        title: str,
+        action: str,
+        name: str,
+        save: Callable[[str], object],
+        parent: QWidget,
     ) -> None:
-        super().__init__(parent)
+        super().__init__(title, action, parent)
         self._save = save
-        self.setWindowTitle(title)
-        self.setMinimumWidth(360)
-
+        self.setMinimumWidth(400)
         self.name_edit = QLineEdit(name)
         self.name_edit.selectAll()
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save
-            | QDialogButtonBox.StandardButton.Cancel
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        self.name_field = FormField("&Name", self.name_edit)
+        self.body.addWidget(self.name_field)
 
-        layout = QFormLayout(self)
-        layout.addRow("&Name:", self.name_edit)
-        layout.addRow(buttons)
+    def submit(self) -> None:
+        self._save(self.name_edit.text())
 
-    def accept(self) -> None:
-        if try_action(self, lambda: self._save(self.name_edit.text())):
-            super().accept()
+    def clear_errors(self) -> None:
+        self.name_field.set_error("")
+
+    def show_error(self, error: InvalidInputError) -> None:
+        self.name_field.set_error(str(error))

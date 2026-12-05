@@ -2,7 +2,7 @@
 
 import csv
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from contextlib import suppress
 from pathlib import Path
 from typing import Protocol
@@ -16,6 +16,8 @@ class RowCodec[T](Protocol):
     """Converts between an item and the cells of its row."""
 
     columns: tuple[str, ...]
+    added_columns: Mapping[str, str]
+    """Columns that older files lack, with the value they get there."""
 
     def to_row(self, item: T) -> dict[str, str]: ...
 
@@ -72,19 +74,22 @@ class CsvRepository[T]:
     def _read_items(self, lines: Iterable[str]) -> tuple[T, ...]:
         reader = csv.reader(lines, delimiter=DELIMITER, strict=True)
         columns = self._codec.columns
+        added = self._codec.added_columns
         items = []
         line = 1
         try:
-            if tuple(next(reader, ())) != columns:
+            header = tuple(next(reader, ()))
+            if header not in (columns, tuple(c for c in columns if c not in added)):
                 raise ValueError(f"Erwartete Spalten: {DELIMITER.join(columns)}")
             line = reader.line_num + 1
             for cells in reader:
                 if cells:
-                    if len(cells) != len(columns):
+                    if len(cells) != len(header):
                         raise ValueError(
-                            f"{len(columns)} Spalten erwartet, {len(cells)} gefunden."
+                            f"{len(header)} Spalten erwartet, {len(cells)} gefunden."
                         )
-                    items.append(self._codec.from_row(dict(zip(columns, cells))))
+                    row = {**added, **dict(zip(header, cells))}
+                    items.append(self._codec.from_row(row))
                 line = reader.line_num + 1
         except UnicodeDecodeError:
             raise  # A ValueError, but it concerns the whole file.

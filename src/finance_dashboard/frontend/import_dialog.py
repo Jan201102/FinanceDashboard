@@ -4,19 +4,11 @@ from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QDate
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (
-    QComboBox,
-    QDateEdit,
-    QDialog,
-    QDialogButtonBox,
     QFileDialog,
-    QFormLayout,
-    QGroupBox,
     QHBoxLayout,
-    QLabel,
     QLineEdit,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -25,11 +17,18 @@ from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.statements import Balance
 from finance_dashboard.frontend.background import BackgroundTask
-from finance_dashboard.frontend.dialogs import try_action
-from finance_dashboard.frontend.presenters.formatting import (
-    format_amount,
-    parse_amount,
+from finance_dashboard.frontend.design.controls import (
+    Button,
+    ComboBox,
+    DateEdit,
+    FormField,
 )
+from finance_dashboard.frontend.design.display import Level, label
+from finance_dashboard.frontend.design.formatting import format_amount
+from finance_dashboard.frontend.design.tokens import Space
+from finance_dashboard.frontend.dialogs import ActionDialog, try_action
+from finance_dashboard.frontend.message_area import MessageArea
+from finance_dashboard.frontend.presenters.formatting import parse_amount
 from finance_dashboard.frontend.presenters.imports import (
     PREVIEW_COLUMNS,
     PROBLEM_COLUMNS,
@@ -39,58 +38,50 @@ from finance_dashboard.frontend.presenters.imports import (
 from finance_dashboard.frontend.table import RowTable
 
 
-class ImportDialog(QDialog):
+class ImportDialog(ActionDialog):
     def __init__(
         self, service: ImportService, accounts: Sequence[Account], parent: QWidget
     ) -> None:
-        super().__init__(parent)
+        super().__init__("Kontoauszug importieren", "Importieren", parent)
         self._service = service
         self._path: Path | None = None
         self._result = PreviewResult()
         self._is_loading = False
         self._balance_to_retry: Balance | None = None
-        self.setWindowTitle("Kontoauszug importieren")
-        self.resize(900, 600)
+        self.resize(920, 680)
 
         self.path_edit = QLineEdit(readOnly=True, placeholderText="Keine Datei gewählt")
-        self.path_button = QPushButton("&Datei wählen …")
-        self.format_box = QComboBox(placeholderText="Bitte wählen")
+        self.path_button = Button("&Datei wählen", icon="search")
+        self.format_box = ComboBox()
+        self.format_box.setPlaceholderText("Wählen")
         for statement_format in service.formats:
             self.format_box.addItem(statement_format.name, statement_format)
         self.format_box.setCurrentIndex(-1)
-        self.account_box = QComboBox(placeholderText="Bitte wählen")
+        self.account_box = ComboBox()
+        self.account_box.setPlaceholderText("Wählen")
         for account in accounts:
             self.account_box.addItem(account.name, account.id)
         self.account_box.setCurrentIndex(0 if len(accounts) == 1 else -1)
         self.inputs = self._create_inputs()
 
-        self.summary_label = QLabel("Wählen Sie Datei, Format und Konto.")
+        self.message_area = MessageArea()
         self.preview_table = RowTable(PREVIEW_COLUMNS)
         self.problem_table = RowTable(PROBLEM_COLUMNS)
         self.amount_edit = QLineEdit(placeholderText="z. B. 1.234,56")
-        self.date_edit = QDateEdit(QDate.currentDate(), calendarPopup=True)
-        self.date_edit.setDisplayFormat("dd.MM.yyyy")
-        self.balance_group = self._create_balance_group()
-        buttons = QDialogButtonBox()
-        self.cancel_button = buttons.addButton(QDialogButtonBox.StandardButton.Cancel)
-        self.import_button = buttons.addButton(
-            "&Importieren", QDialogButtonBox.ButtonRole.AcceptRole
-        )
+        self.date_edit = DateEdit()
+        self.balance_inputs = self._create_balance_inputs()
 
-        layout = QVBoxLayout(self)
-        layout.addWidget(self.inputs)
-        layout.addWidget(self.summary_label)
-        layout.addWidget(self.preview_table)
-        layout.addWidget(self.problem_table)
-        layout.addWidget(self.balance_group)
-        layout.addWidget(buttons)
+        self.body.addWidget(self.inputs)
+        self.body.addWidget(self.message_area)
+        self.body.addWidget(self.preview_table, 1)
+        self.body.addWidget(self.problem_table, 1)
+        self.body.addWidget(self.balance_inputs)
 
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
         self.path_button.clicked.connect(self._choose_file)
         self.format_box.currentIndexChanged.connect(self._load)
         self.account_box.currentIndexChanged.connect(self._load)
-        self.amount_edit.textChanged.connect(self._update_import_button)
+        self.amount_edit.textChanged.connect(self._update_action_button)
+        self.message_area.show_message(Level.INFO, "Wähle Datei, Format und Konto.")
         self._show(PreviewResult())
 
     def set_file(self, path: Path) -> None:
@@ -117,23 +108,38 @@ class ImportDialog(QDialog):
             super().reject()
 
     def _create_inputs(self) -> QWidget:
-        inputs = QWidget()
         file_row = QHBoxLayout()
-        file_row.addWidget(self.path_edit)
-        file_row.addWidget(self.path_button)
-        layout = QFormLayout(inputs)
+        file_row.setSpacing(Space.S)
+        file_row.addWidget(FormField("Datei", self.path_edit), 1)
+        file_row.addWidget(self.path_button, alignment=Qt.AlignmentFlag.AlignBottom)
+        choices = QHBoxLayout()
+        choices.setSpacing(Space.M)
+        choices.addWidget(FormField("&Format", self.format_box), 1)
+        choices.addWidget(FormField("&Konto", self.account_box), 1)
+
+        inputs = QWidget()
+        layout = QVBoxLayout(inputs)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addRow("Datei:", file_row)
-        layout.addRow("&Format:", self.format_box)
-        layout.addRow("&Konto:", self.account_box)
+        layout.setSpacing(Space.M)
+        layout.addLayout(file_row)
+        layout.addLayout(choices)
         return inputs
 
-    def _create_balance_group(self) -> QGroupBox:
-        group = QGroupBox("Die Datei enthält keinen Kontostand. Bitte eingeben:")
-        layout = QFormLayout(group)
-        layout.addRow("Konto&stand in €:", self.amount_edit)
-        layout.addRow("am &Ende des Tages:", self.date_edit)
-        return group
+    def _create_balance_inputs(self) -> QWidget:
+        fields = QHBoxLayout()
+        fields.setSpacing(Space.M)
+        fields.addWidget(FormField("Konto&stand in €", self.amount_edit), 1)
+        fields.addWidget(FormField("Am &Ende des Tages", self.date_edit), 1)
+
+        inputs = QWidget()
+        layout = QVBoxLayout(inputs)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Space.S)
+        layout.addWidget(
+            label("Die Datei enthält keinen Kontostand. Gib ihn ein:", "strong")
+        )
+        layout.addLayout(fields)
+        return inputs
 
     def _choose_file(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -148,7 +154,7 @@ class ImportDialog(QDialog):
         if self._path is None or statement_format is None or account_id is None:
             return
         self._set_loading(True)
-        self.summary_label.setText("Die Datei wird gelesen …")
+        self.message_area.show_message(Level.INFO, "Die Datei wird gelesen …")
         load = partial(
             load_preview, self._service, self._path, statement_format, account_id
         )
@@ -159,7 +165,14 @@ class ImportDialog(QDialog):
 
     def _finish_loading(self, result: PreviewResult) -> None:
         self._set_loading(False)
-        self.summary_label.setText(result.summary)
+        if result.preview is None:
+            self.message_area.show_message(
+                Level.ERROR,
+                result.summary,
+                "Es wurde nichts geändert. Prüfe, ob Format und Konto stimmen.",
+            )
+        else:
+            self.message_area.show_message(Level.INFO, result.summary)
         self._show(result)
         if self._balance_to_retry is not None:
             self._suggest_balance(self._balance_to_retry)
@@ -168,8 +181,10 @@ class ImportDialog(QDialog):
     def _fail_loading(self, error: Exception) -> None:
         """Report a programming error instead of waiting forever."""
         self._set_loading(False)
-        self.summary_label.setText(
-            "Beim Lesen ist ein unerwarteter Fehler aufgetreten."
+        self.message_area.show_message(
+            Level.ERROR,
+            "Beim Lesen ist ein unerwarteter Fehler aufgetreten.",
+            "Es wurde nichts geändert. Versuche es mit einer anderen Datei.",
         )
         self._show(PreviewResult())
         raise error
@@ -178,7 +193,7 @@ class ImportDialog(QDialog):
         self._is_loading = is_loading
         self.inputs.setEnabled(not is_loading)
         self.cancel_button.setEnabled(not is_loading)
-        self._update_import_button()
+        self._update_action_button()
 
     def _show(self, result: PreviewResult) -> None:
         self._result = result
@@ -187,9 +202,9 @@ class ImportDialog(QDialog):
         self.preview_table.setVisible(not result.problems)
         self.problem_table.set_rows(result.problems)
         self.problem_table.setVisible(bool(result.problems))
-        self.balance_group.setVisible(preview is not None and preview.needs_balance)
+        self.balance_inputs.setVisible(preview is not None and preview.needs_balance)
         self._suggest_balance(preview.suggested_balance if preview else None)
-        self._update_import_button()
+        self._update_action_button()
 
     def _suggest_balance(self, balance: Balance | None) -> None:
         today = QDate.currentDate()
@@ -207,9 +222,9 @@ class ImportDialog(QDialog):
             return None
         return Balance(amount, self.date_edit.date().toPython())
 
-    def _update_import_button(self) -> None:
+    def _update_action_button(self) -> None:
         preview = self._result.preview
-        self.import_button.setEnabled(
+        self.action_button.setEnabled(
             not self._is_loading
             and preview is not None
             and (not preview.needs_balance or self._entered_balance() is not None)

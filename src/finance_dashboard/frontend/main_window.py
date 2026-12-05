@@ -1,19 +1,31 @@
 """Main application window."""
 
-from PySide6.QtWidgets import QLabel, QMainWindow, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QMainWindow,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.application.services import Services
 from finance_dashboard.frontend.accounts_view import AccountsView
-from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.categories_view import CategoriesView
+from finance_dashboard.frontend.design.controls import Button
+from finance_dashboard.frontend.design.display import Level
+from finance_dashboard.frontend.design.navigation import Sidebar
+from finance_dashboard.frontend.design.tokens import Space
 from finance_dashboard.frontend.dialogs import run_dialog, show_problem
+from finance_dashboard.frontend.import_dialog import ImportDialog
+from finance_dashboard.frontend.message_area import MessageArea
 from finance_dashboard.frontend.transactions_view import TransactionsView
 from finance_dashboard.frontend.unassigned_view import UnassignedView
+from finance_dashboard.frontend.view import View
 
 
 class MainWindow(QMainWindow):
-    """Shows one tab per view.
+    """Shows one view at a time, chosen in the sidebar.
 
     Views emit data_changed after a change. Each view is then refreshed as soon as it is
     visible, so hidden views do not load data.
@@ -22,12 +34,9 @@ class MainWindow(QMainWindow):
     def __init__(self, services: Services) -> None:
         super().__init__()
         self._services = services
-        self.setWindowTitle("Finance Dashboard")
-        self.resize(1200, 800)
+        self.setWindowTitle("FinanceDashboard")
+        self.resize(1280, 800)
 
-        self.error_label = QLabel()
-        self.error_label.setWordWrap(True)
-        self.tabs = QTabWidget()
         self.transactions_view = TransactionsView(
             services.accounts,
             services.ledger,
@@ -44,23 +53,46 @@ class MainWindow(QMainWindow):
             services.categories, services.categorization
         )
         self.accounts_view = AccountsView(services.accounts)
-        self.tabs.addTab(self.transactions_view, "Umsätze")
-        self.tabs.addTab(self.unassigned_view, "Nicht zugeordnet")
-        self.tabs.addTab(self.categories_view, "Kategorien")
-        self.tabs.addTab(self.accounts_view, "Konten")
-        self._views = tuple(self.tabs.widget(i) for i in range(self.tabs.count()))
+        entries: list[tuple[str, str, View]] = [
+            ("list", "Umsätze", self.transactions_view),
+            ("inbox", "Nicht zugeordnet", self.unassigned_view),
+            ("tag", "Kategorien", self.categories_view),
+            ("account", "Konten", self.accounts_view),
+        ]
+        self._views = [view for _, _, view in entries]
         self._outdated_views = set(self._views)
-
-        content = QWidget()
-        layout = QVBoxLayout(content)
-        layout.addWidget(self.error_label)
-        layout.addWidget(self.tabs)
-        self.setCentralWidget(content)
-
+        self.sidebar = Sidebar([(icon, title) for icon, title, _ in entries])
+        self.pages = QStackedWidget()
         for view in self._views:
+            self.pages.addWidget(view)
             view.data_changed.connect(self._refresh_all)
+        self.message_area = MessageArea()
+        # In line with the cards of the views.
+        self.message_area.setContentsMargins(Space.S, Space.S, Space.L, 0)
+        self.setCentralWidget(self._create_content())
+
         self.transactions_view.import_requested.connect(self._import)
-        self.tabs.currentChanged.connect(self._refresh_visible)
+        self.sidebar.currentRowChanged.connect(self._show_page)
+        self._refresh_visible()
+
+    def show_view(self, view: View) -> None:
+        self.sidebar.setCurrentRow(self._views.index(view))
+
+    def _create_content(self) -> QWidget:
+        main = QVBoxLayout()
+        main.setSpacing(Space.S)
+        main.addWidget(self.message_area)
+        main.addWidget(self.pages, 1)
+        content = QWidget()
+        layout = QHBoxLayout(content)
+        layout.setContentsMargins(Space.L, Space.L, Space.S, Space.S)
+        layout.setSpacing(Space.L)
+        layout.addWidget(self.sidebar)
+        layout.addLayout(main, 1)
+        return content
+
+    def _show_page(self, position: int) -> None:
+        self.pages.setCurrentIndex(position)
         self._refresh_visible()
 
     def _refresh_all(self) -> None:
@@ -68,19 +100,34 @@ class MainWindow(QMainWindow):
         self._refresh_visible()
 
     def _refresh_visible(self) -> None:
-        view = self.tabs.currentWidget()
+        view = self.pages.currentWidget()
         problems: list[str] = []
         if view in self._outdated_views:
-            for load in (self._services.categories.create_defaults, view.refresh):
+            for load in (self._services.categories.prepare, view.refresh):
                 try:
                     load()
                 except StorageError as error:
                     problems.append(str(error))
             if not problems:
                 self._outdated_views.discard(view)
-        lines = ["Daten können nicht geladen werden:", *dict.fromkeys(problems)]
-        self.error_label.setText("\n".join(lines))
-        self.error_label.setVisible(bool(problems))
+        if problems:
+            self._show_load_problems(problems)
+        else:
+            self.message_area.clear()
+
+    def _show_load_problems(self, problems: list[str]) -> None:
+        retry_button = Button("Erneut laden")
+        retry_button.clicked.connect(self._refresh_all)
+        advice = (
+            "Die Datei wurde nicht verändert. Korrigiere sie oder ersetze sie durch eine "
+            "Sicherung."
+        )
+        self.message_area.show_message(
+            Level.ERROR,
+            "Daten können nicht geladen werden",
+            "\n".join([*dict.fromkeys(problems), advice]),
+            retry_button,
+        )
 
     def _import(self) -> None:
         try:
@@ -89,8 +136,8 @@ class MainWindow(QMainWindow):
             show_problem(self, str(error))
             return
         if not accounts:
-            self.tabs.setCurrentWidget(self.accounts_view)
-            show_problem(self, "Bitte legen Sie zuerst ein Konto an.")
+            self.show_view(self.accounts_view)
+            show_problem(self, "Lege zuerst ein Konto an.")
             return
         run_dialog(ImportDialog(self._services.imports, accounts, self))
         # Also after canceling, because a failed import may have saved a part.

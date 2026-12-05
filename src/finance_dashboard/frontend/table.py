@@ -10,8 +10,14 @@ from PySide6.QtCore import (
     QModelIndex,
     Qt,
 )
-from PySide6.QtWidgets import QAbstractItemView, QTableView
+from PySide6.QtGui import QColor
 
+from finance_dashboard.frontend.design.tables import (
+    AMOUNT_ALIGNMENT,
+    DataTable,
+    category_dot,
+)
+from finance_dashboard.frontend.design.theme import theme
 from finance_dashboard.frontend.presenters.columns import Column
 
 NO_PARENT = QModelIndex()
@@ -43,8 +49,13 @@ class RowTableModel[T](QAbstractTableModel):
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
         column = self._columns[index.column()]
+        row = self._rows[index.row()]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
-            return column.text(self._rows[index.row()])
+            return column.text(row)
+        if role == Qt.ItemDataRole.DecorationRole and (mark := column.mark(row)):
+            return category_dot(mark.color_slot)
+        if role == Qt.ItemDataRole.ForegroundRole and column.is_income(row):
+            return QColor(theme.colors.positive)
         if role == Qt.ItemDataRole.TextAlignmentRole:
             return _alignment(column)
         return None
@@ -88,7 +99,7 @@ class RowTableModel[T](QAbstractTableModel):
             )
 
 
-class RowTable[T](QTableView):
+class RowTable[T](DataTable):
     """Keeps the selected and the current row if row_id identifies the rows."""
 
     def __init__(
@@ -100,13 +111,6 @@ class RowTable[T](QTableView):
         self._row_id = row_id
         self._model = RowTableModel(columns)
         self.setModel(self._model)
-        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.setAlternatingRowColors(True)
-        self.setWordWrap(False)
-        self.setTabKeyNavigation(False)
-        self.verticalHeader().hide()
-        self.horizontalHeader().setHighlightSections(False)
-        self.horizontalHeader().setStretchLastSection(True)
         for position, column in enumerate(columns):
             self.setColumnWidth(position, column.width)
 
@@ -169,9 +173,6 @@ def _next_existing(candidates: list[Hashable], ids: list[Hashable]) -> Hashable:
 
 
 def _alignment(column: Column) -> Qt.AlignmentFlag:
-    horizontal = (
-        Qt.AlignmentFlag.AlignRight
-        if column.is_right_aligned
-        else Qt.AlignmentFlag.AlignLeft
-    )
-    return horizontal | Qt.AlignmentFlag.AlignVCenter
+    if column.is_right_aligned:
+        return AMOUNT_ALIGNMENT
+    return Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter

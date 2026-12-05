@@ -1,18 +1,25 @@
 """Categories and their assignment to transactions."""
 
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 DEFAULT_CATEGORY_NAMES = ("Wohnen", "Lebenshaltung", "Konsum", "Einkommen")
+# Number of category colors in the design system. A test checks that both agree.
+CATEGORY_COLOR_COUNT = 8
 
 
 @dataclass(frozen=True)
 class Category:
-    """A main category, or a subcategory if it has a parent. There is one sublevel."""
+    """A main category, or a subcategory if it has a parent. There is one sublevel.
+
+    A main category keeps its color, so it looks the same in every view and every time.
+    Subcategories have none and use the color of their main category.
+    """
 
     id: str
     name: str
     parent_id: str = ""
+    color_slot: int | None = None
 
 
 @dataclass(frozen=True)
@@ -57,3 +64,18 @@ def category_tree(categories: Iterable[Category]) -> list[CategoryBranch]:
         for main in categories
         if main.parent_id not in main_ids
     ]
+
+
+def with_colors(categories: Iterable[Category]) -> list[Category]:
+    """Give every main category without a color the least used one, the first on ties."""
+    result = list(categories)
+    usage = [0] * CATEGORY_COLOR_COUNT
+    for category in result:
+        if category.color_slot is not None and not category.parent_id:
+            usage[category.color_slot] += 1
+    for position, category in enumerate(result):
+        if category.color_slot is None and not category.parent_id:
+            slot = usage.index(min(usage))
+            usage[slot] += 1
+            result[position] = replace(category, color_slot=slot)
+    return result

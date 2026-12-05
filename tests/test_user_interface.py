@@ -1,21 +1,25 @@
 """Runs the main window on real CSV files in a temporary folder."""
 
 import time
+from decimal import Decimal
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QWheelEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QCheckBox, QMessageBox
+from PySide6.QtWidgets import QApplication, QCheckBox
 from test_gls_bank import HEADER, row
 from test_gls_bank_2021 import HEADER as HEADER_2021
 from test_gls_bank_2021 import row as row_2021
 
 from finance_dashboard.composition import create_repositories, create_services
 from finance_dashboard.frontend.account_dialog import AccountDialog
+from finance_dashboard.frontend.design.dialogs import DeleteDialog
+from finance_dashboard.frontend.design.theme import ThemeMode, theme
 from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.main_window import MainWindow
 from finance_dashboard.frontend.name_dialog import NameDialog
+from finance_dashboard.frontend.presenters.formatting import parse_amount
 
 # A modal dialog would block a test forever, so the tests replace exec.
 
@@ -60,18 +64,18 @@ def test_imports_file_and_shows_transactions(window, services, import_file):
     services.accounts.create("Girokonto")
     text = HEADER + row("29.08.2025") + row("28.08.2025", amount="-7,00")
     dialog = import_file(text)
-    assert dialog.summary_label.text().startswith("Neu: 2 Umsätze.")
-    assert not dialog.balance_group.isVisible()
+    assert dialog.message_area.text().startswith("Neu: 2 Umsätze.")
+    assert not dialog.balance_inputs.isVisible()
     dialog.accept()
     assert not dialog.isVisible()
 
     window.accounts_view.data_changed.emit()
     assert len(window.transactions_view.table.rows()) == 2
-    window.tabs.setCurrentWidget(window.accounts_view)
+    window.show_view(window.accounts_view)
     (summary,) = window.accounts_view.table.rows()
     assert (summary.account.iban, summary.transaction_count) == ("DE00OWN", 2)
 
-    assert "Bereits vorhanden: 2" in import_file(text).summary_label.text()
+    assert "Bereits vorhanden: 2" in import_file(text).message_area.text()
 
 
 def test_invalid_file_shows_problems_and_cannot_be_imported(services, import_file):
@@ -80,16 +84,16 @@ def test_invalid_file_shows_problems_and_cannot_be_imported(services, import_fil
     assert [problem.line for problem in dialog.problem_table.rows()] == [3]
     assert dialog.problem_table.isVisible()
     assert not dialog.preview_table.isVisible()
-    assert not dialog.import_button.isEnabled()
+    assert not dialog.action_button.isEnabled()
 
 
 def test_asks_for_missing_balance(services, import_file):
     services.accounts.create("Girokonto")
     dialog = import_file(HEADER_2021 + row_2021(), "GLS Bank (Umsatzanzeige, 2021)")
-    assert dialog.balance_group.isVisible()
-    assert not dialog.import_button.isEnabled()
+    assert dialog.balance_inputs.isVisible()
+    assert not dialog.action_button.isEnabled()
     dialog.amount_edit.setText("1.000,00")
-    assert dialog.import_button.isEnabled()
+    assert dialog.action_button.isEnabled()
     dialog.accept()
     (summary,) = services.accounts.summaries()
     assert summary.balance.amount == 1000
@@ -115,7 +119,7 @@ def test_selection_follows_sorting(window, services, import_file):
     view.data_changed.emit()
     view.table.selectRow(0)
     (selected,) = view.table.selected_rows()
-    view.table.sortByColumn(5, Qt.SortOrder.AscendingOrder)
+    view.table.sortByColumn(4, Qt.SortOrder.AscendingOrder)
     assert view.table.rows()[1] is selected
     assert view.table.selected_rows() == [selected]
 
@@ -140,11 +144,11 @@ def test_filters_accounts(window, services, import_file):
 
 def test_import_without_account_leads_to_accounts(window, warnings):
     window.transactions_view.import_button.click()
-    assert warnings == ["Bitte legen Sie zuerst ein Konto an."]
-    assert window.tabs.currentWidget() is window.accounts_view
+    assert warnings == ["Lege zuerst ein Konto an."]
+    assert window.pages.currentWidget() is window.accounts_view
 
 
-def test_creates_and_renames_account(window, monkeypatch, warnings):
+def test_creates_and_renames_account(window, monkeypatch):
     def enter(name):
         def exec_dialog(dialog):
             dialog.name_edit.setText(name)
@@ -154,10 +158,10 @@ def test_creates_and_renames_account(window, monkeypatch, warnings):
         monkeypatch.setattr(AccountDialog, "exec", exec_dialog)
 
     view = window.accounts_view
-    window.tabs.setCurrentWidget(view)
+    window.show_view(view)
     enter(" ")
     view.create_button.click()
-    assert len(warnings) == 1 and view.table.rows() == []
+    assert view.table.rows() == []
     enter("Girokonto")
     view.create_button.click()
     view.table.selectRow(0)
@@ -170,11 +174,9 @@ def test_creates_and_renames_account(window, monkeypatch, warnings):
 def test_deletes_account_only_after_confirmation(
     window, services, monkeypatch, is_confirmed
 ):
-    buttons = QMessageBox.StandardButton
-    answer = buttons.Yes if is_confirmed else buttons.No
-    monkeypatch.setattr(QMessageBox, "question", lambda *args: answer)
+    monkeypatch.setattr(DeleteDialog, "confirmed", lambda dialog: is_confirmed)
     services.accounts.create("Girokonto")
-    window.tabs.setCurrentWidget(window.accounts_view)
+    window.show_view(window.accounts_view)
     window.accounts_view.table.selectRow(0)
     window.accounts_view.delete_button.click()
     assert len(services.accounts.accounts()) == (0 if is_confirmed else 1)
@@ -186,12 +188,12 @@ def test_damaged_file_is_shown_and_not_overwritten(qapp, services, tmp_path):
     path.write_text("kaputt")
     window = MainWindow(services)
     window.show()
-    assert "accounts.csv" in window.error_label.text()
+    assert "accounts.csv" in window.message_area.text()
     assert path.read_text() == "kaputt"
 
     path.unlink()
     window.accounts_view.data_changed.emit()
-    assert not window.error_label.isVisible()
+    assert not window.message_area.isVisible()
     window.close()
 
 
@@ -210,7 +212,7 @@ def test_restores_a_large_selection_with_one_change(window, services, import_fil
 
 def test_editing_without_selection_does_nothing(window, services):
     services.accounts.create("Girokonto")
-    window.tabs.setCurrentWidget(window.accounts_view)
+    window.show_view(window.accounts_view)
     window.accounts_view.table.doubleClicked.emit(
         window.accounts_view.table.model().index(0, 0)
     )
@@ -233,14 +235,14 @@ def test_assigns_category_in_both_views(window, services, import_file):
     services.accounts.create("Girokonto")
     import_file(HEADER + row() + row("28.08.2025")).accept()
     window.accounts_view.data_changed.emit()
-    window.tabs.setCurrentWidget(window.unassigned_view)
+    window.show_view(window.unassigned_view)
     view = window.unassigned_view
     assert not view.table.category_button.isEnabled()
     view.table.selectRow(0)
     choose_category(view, "Konsum")
     assert len(view.table.rows()) == 1
 
-    window.tabs.setCurrentWidget(window.transactions_view)
+    window.show_view(window.transactions_view)
     view = window.transactions_view
     assert [row.category_name for row in view.table.rows()] == [
         "Konsum",
@@ -284,7 +286,7 @@ def test_manages_categories(window, services, monkeypatch):
         }
 
     view = window.categories_view
-    window.tabs.setCurrentWidget(view)
+    window.show_view(view)
     assert list(shown()) == ["Einkommen", "Konsum", "Lebenshaltung", "Wohnen"]
     view.tree.setCurrentItem(view.tree.topLevelItem(3))
     enter("Miete")
@@ -297,15 +299,14 @@ def test_manages_categories(window, services, monkeypatch):
     view.tree.setCurrentItem(view.tree.topLevelItem(3).child(0))
     assert not view.create_sub_button.isEnabled()
     view.tree.setCurrentItem(view.tree.topLevelItem(3))
-    yes = QMessageBox.StandardButton.Yes
-    monkeypatch.setattr(QMessageBox, "question", lambda *args: yes)
+    monkeypatch.setattr(DeleteDialog, "confirmed", lambda dialog: True)
     view.delete_button.click()
     assert list(shown()) == ["Einkommen", "Konsum", "Lebenshaltung"]
 
 
 def test_chooses_algorithm(window, services):
     view = window.categories_view
-    window.tabs.setCurrentWidget(view)
+    window.show_view(view)
     assert view.algorithm_box.currentText() == "Wortstatistik"
     view.algorithm_box.setCurrentIndex(1)
     view.algorithm_box.activated.emit(1)
@@ -343,7 +344,7 @@ def unassigned_table(window, services, import_file):
     rows = [row(f"{day}.08.2025", amount=f"-{day},00") for day in days]
     import_file(HEADER + "".join(rows)).accept()
     window.accounts_view.data_changed.emit()
-    window.tabs.setCurrentWidget(window.unassigned_view)
+    window.show_view(window.unassigned_view)
     return window.unassigned_view.table
 
 
@@ -385,7 +386,7 @@ def test_refresh_does_not_scroll(qapp, window, unassigned_table):
 
 
 def test_mouse_wheel_does_not_change_the_algorithm(window, services):
-    window.tabs.setCurrentWidget(window.categories_view)
+    window.show_view(window.categories_view)
     box = window.categories_view.algorithm_box
     event = QWheelEvent(
         QPointF(5, 5),
@@ -408,7 +409,7 @@ def test_damaged_settings_do_not_block_other_views(
     import_file(HEADER + row()).accept()
     (tmp_path / "data" / "settings.csv").write_text("kaputt")
     window.accounts_view.data_changed.emit()
-    assert "settings.csv" in window.error_label.text()
+    assert "settings.csv" in window.message_area.text()
     assert len(window.transactions_view.table.rows()) == 1
 
 
@@ -423,7 +424,7 @@ def test_failed_categorization_shows_that_the_import_was_saved(
     deadline = time.monotonic() + 5
     while not dialog.inputs.isEnabled() and time.monotonic() < deadline:
         qapp.processEvents()
-    assert "Bereits vorhanden: 1 Umsatz" in dialog.summary_label.text()
+    assert "Bereits vorhanden: 1 Umsatz" in dialog.message_area.text()
 
 
 def test_failed_import_keeps_the_entered_balance(
@@ -438,7 +439,71 @@ def test_failed_import_keeps_the_entered_balance(
     deadline = time.monotonic() + 5
     while not dialog.inputs.isEnabled() and time.monotonic() < deadline:
         qapp.processEvents()
-    assert dialog.amount_edit.text() == "1.234,56 €"
+    assert parse_amount(dialog.amount_edit.text()) == Decimal("1234.56")
     path.unlink()
     dialog.accept()
     assert not dialog.isVisible()
+
+
+def test_account_errors_are_shown_at_the_input(window, services, warnings):
+    services.accounts.create("Girokonto", "DE00OWN")
+    dialog = AccountDialog(services.accounts.create, None, window)
+    name, iban = dialog.name_edit, dialog.iban_edit
+    dialog.accept()
+    assert (name.property("invalid"), iban.property("invalid")) == (True, False)
+    name.setText("Tagesgeld")
+    iban.setText("DE00 OWN")
+    dialog.accept()
+    assert (name.property("invalid"), iban.property("invalid")) == (False, True)
+    iban.clear()
+    dialog.accept()
+    assert dialog.result() == 1
+    assert warnings == []
+
+
+def test_income_is_green_and_category_has_a_dot(window, services, import_file):
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row(amount="5,00") + row("28.08.2025")).accept()
+    view = window.transactions_view
+    view.data_changed.emit()
+    model = view.table.model()
+    titles = [
+        model.headerData(column, Qt.Orientation.Horizontal)
+        for column in range(model.columnCount())
+    ]
+    amount, category = titles.index("Betrag"), titles.index("Kategorie")
+    foreground = Qt.ItemDataRole.ForegroundRole
+    green = model.index(0, amount).data(foreground)
+    assert green.name().upper() == theme.colors.positive
+    assert model.index(0, amount).data().startswith("+")
+    assert model.index(1, amount).data(foreground) is None
+    decoration = Qt.ItemDataRole.DecorationRole
+    assert not model.index(0, category).data(decoration).isNull()
+    assert model.index(0, amount).data(decoration) is None
+
+
+def test_empty_views_say_what_to_do(window, services, import_file):
+    view = window.transactions_view
+    assert view.empty_card.isVisible() and not view.content_card.isVisible()
+    window.show_view(window.accounts_view)
+    assert window.accounts_view.empty_card.isVisible()
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row()).accept()
+    window.accounts_view.data_changed.emit()
+    assert not window.accounts_view.empty_card.isVisible()
+    window.show_view(view)
+    assert view.content_card.isVisible() and not view.empty_card.isVisible()
+
+
+def test_all_views_follow_the_theme(qapp, window, services, import_file):
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row()).accept()
+    try:
+        for mode in (ThemeMode.DARK, ThemeMode.LIGHT):
+            theme.set_mode(mode)
+            window.accounts_view.data_changed.emit()
+            for position in range(window.pages.count()):
+                window.sidebar.setCurrentRow(position)
+                assert not window.grab().isNull()
+    finally:
+        theme.set_mode(ThemeMode.LIGHT)

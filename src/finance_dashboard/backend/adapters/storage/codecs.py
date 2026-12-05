@@ -1,12 +1,17 @@
 """Row codecs of all stored types. Dates are ISO dates, amounts use a decimal point."""
 
 import re
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 
 from finance_dashboard.backend.application.settings import Setting
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
-from finance_dashboard.backend.domain.categories import Assignment, Category
+from finance_dashboard.backend.domain.categories import (
+    CATEGORY_COLOR_COUNT,
+    Assignment,
+    Category,
+)
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -14,7 +19,13 @@ from finance_dashboard.backend.domain.transfers import TransferCorrection
 AMOUNT_PATTERN = re.compile(r"-?[0-9]+(\.[0-9]{1,2})?")
 
 
-class AccountCodec:
+class Codec:
+    """Base of the codecs whose files have not gained columns since the first version."""
+
+    added_columns: Mapping[str, str] = {}
+
+
+class AccountCodec(Codec):
     columns = ("id", "name", "iban")
 
     def to_row(self, item: Account) -> dict[str, str]:
@@ -24,7 +35,7 @@ class AccountCodec:
         return Account(id=row["id"], name=row["name"], iban=row["iban"])
 
 
-class AccountBalanceCodec:
+class AccountBalanceCodec(Codec):
     columns = ("account_id", "date", "amount")
 
     def to_row(self, item: AccountBalance) -> dict[str, str]:
@@ -39,7 +50,7 @@ class AccountBalanceCodec:
         return AccountBalance(row["account_id"], balance)
 
 
-class TransferCorrectionCodec:
+class TransferCorrectionCodec(Codec):
     columns = ("transaction_id", "is_transfer")
 
     def to_row(self, item: TransferCorrection) -> dict[str, str]:
@@ -54,17 +65,25 @@ class TransferCorrectionCodec:
         )
 
 
-class CategoryCodec:
-    columns = ("id", "name", "parent_id")
+class CategoryCodec(Codec):
+    columns = ("id", "name", "parent_id", "color_slot")
+    added_columns = {"color_slot": ""}
 
     def to_row(self, item: Category) -> dict[str, str]:
-        return {"id": item.id, "name": item.name, "parent_id": item.parent_id}
+        return {
+            "id": item.id,
+            "name": item.name,
+            "parent_id": item.parent_id,
+            "color_slot": "" if item.color_slot is None else str(item.color_slot),
+        }
 
     def from_row(self, row: dict[str, str]) -> Category:
-        return Category(row["id"], row["name"], row["parent_id"])
+        return Category(
+            row["id"], row["name"], row["parent_id"], _parse_color_slot(row)
+        )
 
 
-class AssignmentCodec:
+class AssignmentCodec(Codec):
     columns = ("transaction_id", "category_id", "is_manual")
 
     def to_row(self, item: Assignment) -> dict[str, str]:
@@ -79,7 +98,7 @@ class AssignmentCodec:
         return Assignment(row["transaction_id"], row["category_id"], is_manual)
 
 
-class SettingCodec:
+class SettingCodec(Codec):
     columns = ("key", "value")
 
     def to_row(self, item: Setting) -> dict[str, str]:
@@ -89,7 +108,7 @@ class SettingCodec:
         return Setting(row["key"], row["value"])
 
 
-class TransactionCodec:
+class TransactionCodec(Codec):
     columns = (
         "id",
         "account_id",
@@ -156,3 +175,12 @@ def _parse_bool(row: dict[str, str], column: str) -> bool:
     if row[column] not in ("true", "false"):
         raise ValueError(f"true oder false erwartet in „{column}“: „{row[column]}“.")
     return row[column] == "true"
+
+
+def _parse_color_slot(row: dict[str, str]) -> int | None:
+    text = row["color_slot"]
+    if not text:
+        return None
+    if not text.isdigit() or int(text) >= CATEGORY_COLOR_COUNT:
+        raise ValueError(f"Ungültige Farbe in „color_slot“: „{text}“.")
+    return int(text)

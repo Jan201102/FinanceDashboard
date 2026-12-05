@@ -7,12 +7,14 @@ from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.ledger import EntryKind, LedgerEntry
 from finance_dashboard.backend.domain.statements import StatementTransaction
+from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.categories import (
     UNASSIGNED_NAME,
+    CategoryChoice,
     category_choices,
 )
-from finance_dashboard.frontend.presenters.columns import Column
-from finance_dashboard.frontend.presenters.formatting import format_amount, format_date
+from finance_dashboard.frontend.presenters.columns import CategoryMark, Column
+from finance_dashboard.frontend.presenters.formatting import format_date
 
 KIND_NAMES = {
     EntryKind.EXPENSE: "Ausgabe",
@@ -27,6 +29,7 @@ class TransactionRow:
     account_name: str
     category_name: str
     """Empty for transfers, which have no category."""
+    mark: CategoryMark | None
 
     @property
     def id(self) -> str:
@@ -41,34 +44,36 @@ class TransactionRow:
         return self.entry.kind is EntryKind.TRANSFER
 
 
+# The columns needed most fit into the window. The others follow by scrolling.
 TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
     Column(
         "Buchungstag",
         lambda row: format_date(row.details.booking_date),
-        100,
+        115,
         sort_key=lambda row: row.details.booking_date,
     ),
+    Column("Name", lambda row: row.details.counterparty, 180),
+    Column("Verwendungszweck", lambda row: " ".join(row.details.purpose.split()), 260),
+    Column("Kategorie", lambda row: row.category_name, 190, mark=lambda row: row.mark),
+    Column(
+        "Betrag",
+        lambda row: format_amount(row.details.amount, show_plus=True),
+        110,
+        sort_key=lambda row: row.details.amount,
+        is_right_aligned=True,
+        is_income=lambda row: row.entry.kind is EntryKind.INCOME,
+    ),
+    Column("Konto", lambda row: row.account_name, 120),
+    Column("Art", lambda row: KIND_NAMES[row.entry.kind], 100),
     Column(
         "Valuta",
         lambda row: format_date(row.details.value_date),
         100,
         sort_key=lambda row: row.details.value_date,
     ),
-    Column("Konto", lambda row: row.account_name, 120),
-    Column("Name", lambda row: row.details.counterparty, 180),
-    Column("Verwendungszweck", lambda row: " ".join(row.details.purpose.split()), 300),
-    Column(
-        "Betrag",
-        lambda row: format_amount(row.details.amount),
-        110,
-        sort_key=lambda row: row.details.amount,
-        is_right_aligned=True,
-    ),
-    Column("Kategorie", lambda row: row.category_name, 180),
-    Column("Art", lambda row: KIND_NAMES[row.entry.kind], 90),
-    Column("Buchungstext", lambda row: row.details.booking_text, 140),
-    Column("IBAN", lambda row: row.details.counterparty_iban, 190),
-    Column("Gläubiger-ID", lambda row: row.details.creditor_id, 160),
+    Column("Buchungstext", lambda row: row.details.booking_text, 160),
+    Column("IBAN", lambda row: row.details.counterparty_iban, 220),
+    Column("Gläubiger-ID", lambda row: row.details.creditor_id, 180),
 )
 
 
@@ -78,18 +83,24 @@ def create_rows(
     categories: Iterable[Category],
 ) -> list[TransactionRow]:
     account_names = {account.id: account.name for account in accounts}
-    category_names = {c.id: c.full_name for c in category_choices(categories)}
+    choices = {choice.id: choice for choice in category_choices(categories)}
     return [
         TransactionRow(
             entry,
             account_names.get(entry.transaction.account_id, "Unbekanntes Konto"),
-            _category_name(entry, category_names),
+            *_describe_category(entry, choices),
         )
         for entry in entries
     ]
 
 
-def _category_name(entry: LedgerEntry, names: dict[str, str]) -> str:
+def _describe_category(
+    entry: LedgerEntry, choices: dict[str, CategoryChoice]
+) -> tuple[str, CategoryMark | None]:
+    """Return the name and the mark of the category."""
     if entry.category_id is not None:
-        return names[entry.category_id]
-    return UNASSIGNED_NAME if entry.is_unassigned else ""
+        choice = choices[entry.category_id]
+        return choice.full_name, CategoryMark(choice.color_slot)
+    if entry.is_unassigned:
+        return UNASSIGNED_NAME, CategoryMark(None)
+    return "", None

@@ -10,12 +10,14 @@ from finance_dashboard.composition import (
     create_services,
     data_directory,
 )
+from finance_dashboard.frontend.design.theme import theme
 from finance_dashboard.frontend.main_window import MainWindow
 
 
 def main() -> int:
     app = QApplication(sys.argv)
     _use_german(app)
+    theme.install(app)
     window = MainWindow(create_services(create_repositories(data_directory())))
     window.show()
     return app.exec()

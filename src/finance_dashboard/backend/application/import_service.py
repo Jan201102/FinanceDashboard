@@ -85,7 +85,7 @@ class ImportService:
         The entered balance is required if the preview needs one, and ignored otherwise.
         """
         if preview.needs_balance and entered_balance is None:
-            raise InvalidInputError("Bitte geben Sie den Kontostand ein.")
+            raise InvalidInputError("Gib den Kontostand ein.")
 
         account_id = preview.account_id
         statement = preview.statement

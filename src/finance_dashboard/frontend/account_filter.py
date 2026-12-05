@@ -3,22 +3,24 @@
 from collections.abc import Iterable
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QCheckBox, QMenu, QToolButton, QWidgetAction
+from PySide6.QtWidgets import QCheckBox, QVBoxLayout, QWidget, QWidgetAction
 
 from finance_dashboard.backend.domain.accounts import Account
+from finance_dashboard.frontend.design.controls import Button, Menu
+from finance_dashboard.frontend.design.tokens import Space
 
 
-class AccountFilter(QToolButton):
+class AccountFilter(Button):
     """Button with a menu of check boxes. No checked account means all accounts."""
 
     selection_changed = Signal()
 
     def __init__(self) -> None:
-        super().__init__()
+        super().__init__("")
+        self.setAccessibleName("Konten")
         self._accounts: list[Account] = []
         self._selected_ids: set[str] = set()
-        self.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.setMenu(QMenu(self))
+        self.setMenu(Menu(parent=self))
         self._update_button()
 
     def selected_ids(self) -> set[str] | None:
@@ -43,8 +45,12 @@ class AccountFilter(QToolButton):
         box = QCheckBox(_escape(account.name))
         box.setChecked(account.id in self._selected_ids)
         box.toggled.connect(lambda checked: self._select(account.id, checked))
+        entry = QWidget()
+        layout = QVBoxLayout(entry)
+        layout.setContentsMargins(Space.S, Space.XS, Space.L, Space.XS)
+        layout.addWidget(box)
         action = QWidgetAction(self.menu())
-        action.setDefaultWidget(box)
+        action.setDefaultWidget(entry)
         self.menu().addAction(action)
 
     def _select(self, account_id: str, is_selected: bool) -> None:

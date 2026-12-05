@@ -15,16 +15,17 @@ from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.ledger import EntryKind, create_ledger
 from finance_dashboard.backend.domain.statements import Balance, Statement
+from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.accounts import (
     ACCOUNT_COLUMNS,
-    delete_question,
+    delete_consequence,
 )
-from finance_dashboard.frontend.presenters.categories import category_choices
+from finance_dashboard.frontend.presenters.categories import (
+    category_choices,
+    color_slots,
+)
 from finance_dashboard.frontend.presenters.columns import Column
-from finance_dashboard.frontend.presenters.formatting import (
-    format_amount,
-    parse_amount,
-)
+from finance_dashboard.frontend.presenters.formatting import parse_amount
 from finance_dashboard.frontend.presenters.imports import PreviewResult, load_preview
 from finance_dashboard.frontend.presenters.transactions import (
     KIND_NAMES,
@@ -46,13 +47,14 @@ def texts(columns, row):
     return {column.title: column.text(row) for column in columns}
 
 
-@pytest.mark.parametrize(
-    ("amount", "text"),
-    [("-1234567.8", "-1.234.567,80 €"), ("0", "0,00 €"), ("12.05", "12,05 €")],
-)
-def test_amount_format(amount, text):
-    assert format_amount(Decimal(amount)) == text
-    assert parse_amount(text) == Decimal(amount)
+@pytest.mark.parametrize("amount", ["-1234567.80", "0", "12.05"])
+def test_formatted_amount_can_be_entered(amount):
+    assert parse_amount(format_amount(Decimal(amount))) == Decimal(amount)
+
+
+@pytest.mark.parametrize("text", ["-1234,5", "−1.234,50 €", " -1234,50€ "])
+def test_accepts_different_ways_to_enter_an_amount(text):
+    assert parse_amount(text) == Decimal("-1234.50")
 
 
 @pytest.mark.parametrize("text", ["", "12.50", "1,234", "1.23,00", "abc", "NaN", "--1"])
@@ -71,7 +73,7 @@ def test_transaction_row():
     assert shown["Buchungstag"] == "15.08.2025"
     assert shown["Konto"] == "Girokonto"
     assert shown["Verwendungszweck"] == "Zeile 1 Zeile 2"
-    assert shown["Betrag"] == "-10,00 €"
+    assert shown["Betrag"] == format_amount(Decimal("-10"))
     assert shown["Art"] == "Ausgabe"
     assert shown["Kategorie"] == "Wohnen › Miete"
     assert texts(TRANSACTION_COLUMNS, second)["Konto"] == "Unbekanntes Konto"
@@ -107,15 +109,20 @@ def test_umlauts_are_sorted_with_their_base_letter():
     assert sorted(names, key=column.key) == ["Apfel", "Ähre", "Bär", "Zoo"]
 
 
+def test_subcategories_have_the_color_of_their_main():
+    home = Category("home", "Wohnen", color_slot=5)
+    assert color_slots([home, RENT]) == {"home": 5, "rent": 5}
+
+
 def test_account_columns_with_and_without_balance():
     account = Account("giro", "Girokonto")
     known = AccountSummary(account, Balance(Decimal("-5"), date(2025, 8, 15)), 1)
     unknown = AccountSummary(account, None, 0)
-    assert texts(ACCOUNT_COLUMNS, known)["Kontostand"] == "-5,00 €"
+    assert texts(ACCOUNT_COLUMNS, known)["Kontostand"] == format_amount(Decimal("-5"))
     assert texts(ACCOUNT_COLUMNS, unknown)["Kontostand"] == "unbekannt"
     for column in ACCOUNT_COLUMNS:
         sorted([known, unknown], key=column.key)
-    assert "mit 1 Umsatz löschen" in delete_question(known)
+    assert "auch 1 Umsatz mit" in delete_consequence(known)
 
 
 def test_preview_summary_counts_new_and_existing():

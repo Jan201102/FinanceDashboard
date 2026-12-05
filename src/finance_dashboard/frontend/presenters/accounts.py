@@ -1,12 +1,12 @@
-"""Columns of the account table and the question before deleting an account."""
+"""Columns of the account table and the texts shown before deleting an account."""
 
 from datetime import date
 from decimal import Decimal
 
 from finance_dashboard.backend.application.account_service import AccountSummary
+from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.formatting import (
-    format_amount,
     format_date,
     format_transaction_count,
 )
@@ -38,8 +38,11 @@ ACCOUNT_COLUMNS: tuple[Column[AccountSummary], ...] = (
 
 
 def delete_question(summary: AccountSummary) -> str:
+    return f"Konto „{summary.account.name}“ löschen?"
+
+
+def delete_consequence(summary: AccountSummary) -> str:
     return (
-        f"Konto „{summary.account.name}“ mit "
-        f"{format_transaction_count(summary.transaction_count)} löschen?\n\n"
-        "Das kann nicht rückgängig gemacht werden."
+        f"Damit löschst du auch {format_transaction_count(summary.transaction_count)} "
+        "mit allen Zuordnungen. Das kann nicht rückgängig gemacht werden."
     )

@@ -1,16 +1,16 @@
-"""German format of amounts, dates and counts, and the order of texts."""
+"""German format of dates and counts, entered amounts and the order of texts.
+
+Amounts are formatted by the design system.
+"""
 
 import re
 from datetime import date
 from decimal import Decimal
 from unicodedata import normalize
 
+from finance_dashboard.frontend.design.formatting import MINUS
+
 AMOUNT_PATTERN = re.compile(r"[+-]?([0-9]{1,3}(\.[0-9]{3})+|[0-9]+)(,[0-9]{1,2})?")
-
-
-def format_amount(amount: Decimal) -> str:
-    """Format an amount such as -1.234,56 €."""
-    return f"{amount:,.2f} €".translate(str.maketrans(",.", ".,"))
 
 
 def format_date(day: date) -> str:
@@ -28,7 +28,7 @@ def text_sort_key(text: str) -> str:
 
 def parse_amount(text: str) -> Decimal | None:
     """Parse an amount entered by the user. Return None if it is invalid."""
-    text = text.replace("€", "").strip()
+    text = text.replace("€", "").replace(MINUS, "-").strip()
     if not AMOUNT_PATTERN.fullmatch(text):
         return None
     return Decimal(text.replace(".", "").replace(",", "."))

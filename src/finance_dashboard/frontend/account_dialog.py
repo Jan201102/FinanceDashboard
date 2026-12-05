@@ -2,21 +2,19 @@
 
 from collections.abc import Callable
 
-from PySide6.QtWidgets import (
-    QDialog,
-    QDialogButtonBox,
-    QFormLayout,
-    QLabel,
-    QLineEdit,
-    QWidget,
+from PySide6.QtWidgets import QLineEdit, QWidget
+
+from finance_dashboard.backend.application.errors import (
+    InvalidIbanError,
+    InvalidInputError,
 )
-
 from finance_dashboard.backend.domain.accounts import Account
-from finance_dashboard.frontend.dialogs import try_action
+from finance_dashboard.frontend.design.controls import FormField
+from finance_dashboard.frontend.dialogs import FormDialog
 
 
-class AccountDialog(QDialog):
-    """Stays open until save(name, iban) accepts the input."""
+class AccountDialog(FormDialog):
+    """Calls save(name, iban), which can reject the input."""
 
     def __init__(
         self,
@@ -24,31 +22,32 @@ class AccountDialog(QDialog):
         account: Account | None,
         parent: QWidget,
     ) -> None:
-        super().__init__(parent)
+        super().__init__(
+            "Konto bearbeiten" if account else "Konto anlegen",
+            "Speichern" if account else "Anlegen",
+            parent,
+        )
         self._save = save
-        self.setWindowTitle("Konto bearbeiten" if account else "Neues Konto")
-        self.setMinimumWidth(420)
-
+        self.setMinimumWidth(440)
         self.name_edit = QLineEdit(account.name if account else "")
+        self.name_field = FormField("&Name", self.name_edit)
         self.iban_edit = QLineEdit(account.iban if account else "")
-        hint = QLabel(
-            "Optional. Mit der IBAN werden Umbuchungen zwischen eigenen Konten erkannt."
+        self.iban_field = FormField(
+            "&IBAN (optional)",
+            self.iban_edit,
+            "Damit werden Umbuchungen zwischen eigenen Konten erkannt.",
         )
-        hint.setWordWrap(True)
-        buttons = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Save
-            | QDialogButtonBox.StandardButton.Cancel
-        )
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        self.body.addWidget(self.name_field)
+        self.body.addWidget(self.iban_field)
 
-        layout = QFormLayout(self)
-        layout.addRow("&Name:", self.name_edit)
-        layout.addRow("&IBAN:", self.iban_edit)
-        layout.addRow("", hint)
-        layout.addRow(buttons)
+    def submit(self) -> None:
+        self._save(self.name_edit.text(), self.iban_edit.text())
 
-    def accept(self) -> None:
-        name, iban = self.name_edit.text(), self.iban_edit.text()
-        if try_action(self, lambda: self._save(name, iban)):
-            super().accept()
+    def clear_errors(self) -> None:
+        self.name_field.set_error("")
+        self.iban_field.set_error("")
+
+    def show_error(self, error: InvalidInputError) -> None:
+        is_iban = isinstance(error, InvalidIbanError)
+        field = self.iban_field if is_iban else self.name_field
+        field.set_error(str(error))

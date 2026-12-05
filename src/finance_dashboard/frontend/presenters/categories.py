@@ -21,6 +21,7 @@ class CategoryChoice:
     name: str
     full_name: str
     is_subcategory: bool
+    color_slot: int | None
 
 
 def sorted_tree(categories: Iterable[Category]) -> list[CategoryBranch]:
@@ -39,23 +40,44 @@ def sorted_tree(categories: Iterable[Category]) -> list[CategoryBranch]:
     )
 
 
+def color_slots(categories: Iterable[Category]) -> dict[str, int | None]:
+    """Return the color slot by category ID. Subcategories share that of their main.
+
+    None, which is shown as unassigned, only occurs before the colors are prepared.
+    """
+    slots = {}
+    for branch in category_tree(categories):
+        for category in (branch.main, *branch.subcategories):
+            slots[category.id] = branch.main.color_slot
+    return slots
+
+
 def category_choices(categories: Iterable[Category]) -> list[CategoryChoice]:
     """Return all categories in the displayed order, subcategories after their main."""
+    categories = list(categories)
+    slots = color_slots(categories)
     choices = []
     for branch in sorted_tree(categories):
         main = branch.main
-        choices.append(CategoryChoice(main.id, main.name, main.name, False))
+        slot = slots[main.id]
+        choices.append(CategoryChoice(main.id, main.name, main.name, False, slot))
         for sub in branch.subcategories:
             full_name = f"{main.name} › {sub.name}"
-            choices.append(CategoryChoice(sub.id, sub.name, full_name, True))
+            choices.append(CategoryChoice(sub.id, sub.name, full_name, True, slot))
     return choices
 
 
-def delete_question(category: Category, subcategory_count: int) -> str:
-    subcategories = {0: "", 1: " mit 1 Unterkategorie"}.get(
-        subcategory_count, f" mit {subcategory_count} Unterkategorien"
+def delete_question(category: Category) -> str:
+    return f"Kategorie „{category.name}“ löschen?"
+
+
+def delete_consequence(subcategory_count: int) -> str:
+    text = "Die Umsätze bleiben erhalten, sind danach aber nicht mehr zugeordnet."
+    if subcategory_count == 0:
+        return text
+    subcategories = (
+        "Die Unterkategorie wird"
+        if subcategory_count == 1
+        else f"Die {subcategory_count} Unterkategorien werden"
     )
-    return (
-        f"Kategorie „{category.name}“{subcategories} löschen?\n\n"
-        "Die Umsätze bleiben erhalten, sind danach aber nicht mehr zugeordnet."
-    )
+    return f"{subcategories} ebenfalls gelöscht. {text}"

@@ -11,6 +11,7 @@ from finance_dashboard.backend.domain.categories import (
     DEFAULT_CATEGORY_NAMES,
     Assignment,
     Category,
+    with_colors,
 )
 
 DEFAULTS_CREATED = "default_categories_created"
@@ -30,10 +31,19 @@ class CategoryService:
     def categories(self) -> tuple[Category, ...]:
         return self._categories.load()
 
-    def create_defaults(self) -> None:
-        """Create the default categories, but only once (CAT-2)."""
-        if self._settings.get(DEFAULTS_CREATED):
-            return
+    def prepare(self) -> None:
+        """Create the default categories once (CAT-2) and give each category a color.
+
+        Categories from before colors were stored get them here.
+        """
+        if not self._settings.get(DEFAULTS_CREATED):
+            self._create_defaults()
+        categories = self._categories.load()
+        colored = with_colors(categories)
+        if colored != list(categories):
+            self._categories.save(colored)
+
+    def _create_defaults(self) -> None:
         categories = self._categories.load()
         # Some can exist already if the first attempt was interrupted.
         existing_names = {category.name for category in categories}
@@ -51,6 +61,7 @@ class CategoryService:
         if parent_id and _find(categories, parent_id).parent_id:
             raise InvalidInputError("Eine Unterkategorie kann nicht unterteilt werden.")
         category = _validated(Category(uuid4().hex, name, parent_id), categories)
+        *_, category = with_colors([*categories, category])
         self._categories.save([*categories, category])
         return category
 
@@ -82,7 +93,7 @@ def _validated(category: Category, categories: Iterable[Category]) -> Category:
     """Return the category with a clean name or raise InvalidInputError."""
     category = replace(category, name=category.name.strip())
     if not category.name:
-        raise InvalidInputError("Bitte geben Sie einen Namen für die Kategorie ein.")
+        raise InvalidInputError("Gib einen Namen für die Kategorie ein.")
     for other in categories:
         if (
             other.id != category.id

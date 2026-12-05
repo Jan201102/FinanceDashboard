@@ -55,6 +55,7 @@ def test_is_empty_before_the_first_save(repositories):
         ("transfer_corrections", TransferCorrection("t1", True)),
         ("transfer_corrections", TransferCorrection("t1", False)),
         ("categories", Category("c2", "Miete & Strom", "c1")),
+        ("categories", Category("c1", "Wohnen", color_slot=7)),
         ("assignments", Assignment("t1", "", True)),
         ("settings", Setting("key", "value")),
     ],
@@ -138,3 +139,23 @@ def test_default_data_directory_is_named_after_the_app(monkeypatch):
     monkeypatch.delenv("FINANCE_DASHBOARD_DATA", raising=False)
     assert data_directory().is_absolute()
     assert data_directory().name == "FinanceDashboard"
+
+
+def test_reads_categories_from_before_colors_were_stored(tmp_path):
+    (tmp_path / "categories.csv").write_text("id;name;parent_id\nc1;Wohnen;\n", "utf-8")
+    repository = create_repositories(tmp_path).categories
+    assert repository.load() == (Category("c1", "Wohnen"),)
+    repository.save(repository.load())
+    assert (
+        (tmp_path / "categories.csv")
+        .read_text("utf-8")
+        .startswith("id;name;parent_id;color_slot")
+    )
+
+
+@pytest.mark.parametrize("slot", ["8", "-1", "x"])
+def test_rejects_unknown_color(tmp_path, slot):
+    path = tmp_path / "categories.csv"
+    path.write_text(f"id;name;parent_id;color_slot\nc1;Wohnen;;{slot}\n", "utf-8")
+    with pytest.raises(StorageError, match="Zeile 2"):
+        create_repositories(tmp_path).categories.load()

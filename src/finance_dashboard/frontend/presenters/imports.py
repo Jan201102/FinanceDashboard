@@ -14,9 +14,9 @@ from finance_dashboard.backend.domain.statements import (
     InvalidStatementError,
     StatementProblem,
 )
+from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.formatting import (
-    format_amount,
     format_date,
     format_transaction_count,
 )
@@ -30,7 +30,7 @@ PREVIEW_COLUMNS: tuple[Column[PreviewRow], ...] = (
     Column("Verwendungszweck", lambda row: " ".join(row.details.purpose.split()), 280),
     Column(
         "Betrag",
-        lambda row: format_amount(row.details.amount),
+        lambda row: format_amount(row.details.amount, show_plus=True),
         110,
         is_right_aligned=True,
     ),
@@ -57,7 +57,7 @@ class PreviewResult:
     @property
     def summary(self) -> str:
         if self.preview is None:
-            return "Die Datei kann nicht importiert werden. Es wurde nichts geändert."
+            return "Die Datei kann nicht importiert werden."
         duplicate_count = sum(row.is_duplicate for row in self.preview.rows)
         new_count = len(self.preview.rows) - duplicate_count
         return (

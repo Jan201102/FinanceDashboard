@@ -2,6 +2,8 @@
 
 # Content of a 24 x 24 view box, drawn with rounded strokes.
 ICONS = {
+    "account": '<rect x="3" y="5" width="18" height="14" rx="2"/>'
+    '<path d="M3 10h18M7 15h4"/>',
     "bell": '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
     "calendar": '<rect x="4" y="5" width="16" height="15" rx="2"/>'
     '<path d="M4 10h16M8 3v4M16 3v4"/>',
@@ -22,6 +24,7 @@ ICONS = {
     "group": '<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0 1 12 0"/>'
     '<path d="M15.5 5a3.5 3.5 0 0 1 0 6.5M17.5 14.5A6 6 0 0 1 21 20"/>',
     "import": '<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M4 19h16"/>',
+    "inbox": '<path d="M4 13l3-8h10l3 8v6H4z"/><path d="M4 13h5l1.5 3h3L15 13h5"/>',
     "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.2"/>',
     "layers": '<path d="M12 4l9 5-9 5-9-5z"/><path d="M4 14l8 4.5 8-4.5"/>',
     "link": '<path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1"/>'
