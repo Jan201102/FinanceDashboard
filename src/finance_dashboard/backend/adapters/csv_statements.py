@@ -1,4 +1,4 @@
-"""Helpers for bank formats that are semicolon-separated German CSV files."""
+"""Helpers for bank formats that are CSV files, by default German ones with semicolons."""
 
 import csv
 import io
@@ -23,13 +23,14 @@ def parse_table[T](
     columns: list[str],
     format_name: str,
     parse_row: Callable[[Row], T],
+    delimiter: str = ";",
 ) -> list[T]:
     """Parse every non-empty row below the column header.
 
     Lines above the header are skipped. parse_row reports an invalid row by raising
     ValueError with a German message. All invalid rows are reported together.
     """
-    rows = _read_rows(content, encoding)
+    rows = _read_rows(content, encoding, delimiter)
     header_index = next(
         (i for i, (_, cells) in enumerate(rows) if cells == columns), None
     )
@@ -73,7 +74,9 @@ def require_euro(row: Row, column: str) -> None:
         raise ValueError(f"Nur EUR wird unterstützt, nicht „{row[column]}“.")
 
 
-def _read_rows(content: bytes, encoding: str) -> list[tuple[int, list[str]]]:
+def _read_rows(
+    content: bytes, encoding: str, delimiter: str
+) -> list[tuple[int, list[str]]]:
     """Return the non-empty rows with the line each one starts on."""
     try:
         text = content.decode(encoding)
@@ -82,7 +85,7 @@ def _read_rows(content: bytes, encoding: str) -> list[tuple[int, list[str]]]:
             [StatementProblem(None, "Die Zeichenkodierung der Datei ist ungültig.")]
         ) from None
 
-    reader = csv.reader(io.StringIO(text, newline=""), delimiter=";", strict=True)
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter, strict=True)
     rows = []
     start_line = 1
     try:
