@@ -12,6 +12,7 @@ from finance_dashboard.backend.application.envelope_service import EnvelopeServi
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.refund_service import RefundService
+from finance_dashboard.backend.application.sharing_service import SharingService
 
 
 @dataclass(frozen=True)
@@ -24,3 +25,4 @@ class Services:
     analysis: AnalysisService
     refunds: RefundService
     envelopes: EnvelopeService
+    sharing: SharingService

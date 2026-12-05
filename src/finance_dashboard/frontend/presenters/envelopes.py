@@ -63,8 +63,3 @@ def category_options(
         )
         for choice in category_choices(categories)
     ]
-
-
-def format_budget(amount: Decimal) -> str:
-    """Return a budget as it is entered, e.g. 1.234,50."""
-    return f"{amount:,.2f}".translate(str.maketrans(",.", ".,"))

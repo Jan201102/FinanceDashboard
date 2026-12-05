@@ -36,6 +36,8 @@ def service(refunds):
             Assignment("out", "living", True),
         ),
         refunds,
+        InMemoryRepository(),
+        InMemoryRepository(),
     )
 
 

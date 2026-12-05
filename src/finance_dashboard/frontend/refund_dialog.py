@@ -10,10 +10,8 @@ from finance_dashboard.backend.domain.refunds import PurchaseCandidate
 from finance_dashboard.frontend.design.display import Level, label
 from finance_dashboard.frontend.dialogs import ActionDialog, show_problem
 from finance_dashboard.frontend.message_area import MessageArea
-from finance_dashboard.frontend.presenters.refunds import (
-    CANDIDATE_COLUMNS,
-    describe_refund,
-)
+from finance_dashboard.frontend.presenters.refunds import CANDIDATE_COLUMNS
+from finance_dashboard.frontend.presenters.transactions import describe_payment
 from finance_dashboard.frontend.table import RowTable
 
 
@@ -36,7 +34,7 @@ class RefundDialog(ActionDialog):
         self.older_box = QCheckBox("Auch Käufe zeigen, die über ein Jahr zurückliegen")
         self.table = RowTable(CANDIDATE_COLUMNS)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        self.body.addWidget(label(describe_refund(refund), "strong"))
+        self.body.addWidget(label(describe_payment(refund), "strong"))
         self.body.addWidget(
             label(
                 "Wähle den Kauf, den diese Zahlung erstattet. Sie verringert dann die "

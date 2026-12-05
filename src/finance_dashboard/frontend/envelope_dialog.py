@@ -12,11 +12,11 @@ from finance_dashboard.frontend.design.controls import FormField
 from finance_dashboard.frontend.design.tables import category_dot
 from finance_dashboard.frontend.design.tokens import Size
 from finance_dashboard.frontend.dialogs import FormDialog
-from finance_dashboard.frontend.presenters.envelopes import (
-    CategoryOption,
-    format_budget,
+from finance_dashboard.frontend.presenters.envelopes import CategoryOption
+from finance_dashboard.frontend.presenters.formatting import (
+    format_input_amount,
+    parse_amount,
 )
-from finance_dashboard.frontend.presenters.formatting import parse_amount
 
 Save = Callable[[str, Decimal, Collection[str]], object]
 ID_ROLE = Qt.ItemDataRole.UserRole
@@ -41,7 +41,7 @@ class EnvelopeDialog(FormDialog):
         self.setMinimumWidth(460)
         self.name_edit = QLineEdit(details.envelope.name if details else "")
         self.budget_edit = QLineEdit(
-            format_budget(details.envelope.budget) if details else ""
+            format_input_amount(details.envelope.budget) if details else ""
         )
         self.budget_edit.setPlaceholderText("z. B. 320,00")
         self.category_tree = QTreeWidget()

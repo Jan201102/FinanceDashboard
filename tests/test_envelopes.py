@@ -75,6 +75,8 @@ class Setup:
             categories,
             assignments,
             self.refunds,
+            InMemoryRepository(),
+            InMemoryRepository(),
         )
         self.service = EnvelopeService(
             ledger,

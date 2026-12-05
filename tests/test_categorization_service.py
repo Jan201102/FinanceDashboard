@@ -51,6 +51,8 @@ class Setup:
             categories,
             self.assignments,
             InMemoryRepository(),
+            InMemoryRepository(),
+            InMemoryRepository(),
         )
         self.service = CategorizationService(
             self.algorithms,

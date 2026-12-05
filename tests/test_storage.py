@@ -13,6 +13,12 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeCategory,
 )
 from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.sharing import (
+    ExpenseShare,
+    Group,
+    Person,
+    Repayment,
+)
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -68,6 +74,10 @@ def test_is_empty_before_the_first_save(repositories):
         ("envelopes", Envelope("e1", "Haushalt; Essen", Decimal("320.50"))),
         ("envelope_categories", EnvelopeCategory("e1", "c1")),
         ("envelope_accounts", EnvelopeAccount("a1")),
+        ("groups", Group("g1", "WG")),
+        ("people", Person("p1", "g1", "Erika")),
+        ("shares", ExpenseShare("t1", "g1", "", Decimal("10.05"))),
+        ("repayments", Repayment("t2", "g1", "p1")),
     ],
 )
 def test_loads_what_was_saved(repositories, name, item):

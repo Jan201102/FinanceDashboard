@@ -13,6 +13,7 @@ from test_gls_bank import HEADER, row
 from test_gls_bank_2021 import HEADER as HEADER_2021
 from test_gls_bank_2021 import row as row_2021
 
+from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.domain.analysis import Period
 from finance_dashboard.backend.domain.ledger import EntryKind
@@ -32,6 +33,8 @@ from finance_dashboard.frontend.presenters.analysis import Share
 from finance_dashboard.frontend.presenters.envelopes import category_options
 from finance_dashboard.frontend.presenters.formatting import parse_amount
 from finance_dashboard.frontend.refund_dialog import RefundDialog
+from finance_dashboard.frontend.repayment_dialog import RepaymentDialog
+from finance_dashboard.frontend.share_dialog import ShareDialog
 
 # A modal dialog would block a test forever, so the tests replace exec.
 
@@ -117,11 +120,17 @@ def test_corrects_transfer_and_keeps_selection(window, services, import_file):
     view = window.transactions_view
     view.data_changed.emit()
     view.table.selectRow(1)
-    assert view.mark_action.isEnabled() and not view.unmark_action.isEnabled()
-    view.mark_action.trigger()
+    assert (
+        view.actions_button.mark_action.isEnabled()
+        and not view.actions_button.unmark_action.isEnabled()
+    )
+    view.actions_button.mark_action.trigger()
     assert [row.is_transfer for row in view.table.rows()] == [False, True]
     assert [row.is_transfer for row in view.table.selected_rows()] == [True]
-    assert view.unmark_action.isEnabled() and not view.mark_action.isEnabled()
+    assert (
+        view.actions_button.unmark_action.isEnabled()
+        and not view.actions_button.mark_action.isEnabled()
+    )
 
 
 def test_selection_follows_sorting(window, services, import_file):
@@ -271,7 +280,7 @@ def test_transfer_gets_no_category(window, services, import_file):
     view = window.transactions_view
     view.data_changed.emit()
     view.table.selectRow(0)
-    view.mark_action.trigger()
+    view.actions_button.mark_action.trigger()
     assert not view.table.category_button.isEnabled()
     view.table.selectAll()
     choose_category(view, "Konsum")
@@ -553,18 +562,18 @@ def test_links_and_unlinks_a_refund(window, monkeypatch, purchase_and_refund):
     view = window.transactions_view
     view.table.selectRow(0)
     assert view.table.selected_rows()[0].details.amount == Decimal("25.00")
-    assert view.link_refund_action.isEnabled()
-    view.link_refund_action.trigger()
+    assert view.actions_button.link_refund_action.isEnabled()
+    view.actions_button.link_refund_action.trigger()
     (refund,) = view.table.selected_rows()
     assert (refund.entry.kind, refund.category_name) == (EntryKind.REFUND, "Wohnen")
-    assert view.unlink_refund_action.isEnabled()
+    assert view.actions_button.unlink_refund_action.isEnabled()
     assert not view.table.category_button.isEnabled()
-    view.unlink_refund_action.trigger()
+    view.actions_button.unlink_refund_action.trigger()
     assert view.table.selected_rows()[0].entry.kind is EntryKind.INCOME
 
 
 def test_linked_transactions_cannot_be_marked_as_transfer(
-    window, services, purchase_and_refund, warnings
+    window, services, purchase_and_refund
 ):
     refund = purchase_and_refund[Decimal("25.00")].transaction.id
     purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
@@ -573,12 +582,21 @@ def test_linked_transactions_cannot_be_marked_as_transfer(
     view = window.transactions_view
     view.table.selectRow(0)
     assert view.table.selected_rows()[0].entry.kind is EntryKind.REFUND
-    assert not view.mark_action.isEnabled()
-    # A purchase with a refund looks like any expense, so the backend explains it.
+    assert not view.actions_button.mark_action.isEnabled()
     position = [row.id for row in view.table.rows()].index(purchase)
     view.table.selectRow(position)
-    view.mark_action.trigger()
-    assert "Erstattung" in warnings[0]
+    assert view.table.selected_rows()[0].entry.kind is EntryKind.EXPENSE
+    assert not view.actions_button.mark_action.isEnabled()
+
+
+def test_the_backend_explains_why_a_linked_transaction_is_no_transfer(
+    services, purchase_and_refund
+):
+    refund = purchase_and_refund[Decimal("25.00")].transaction.id
+    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
+    services.refunds.link(refund, purchase)
+    with pytest.raises(InvalidInputError, match="Erstattung"):
+        services.ledger.set_transfer({purchase}, True)
 
 
 def test_analysis_shows_the_month_of_the_latest_transaction(
@@ -714,7 +732,7 @@ def test_mixed_selection_with_a_refund_can_be_marked(
                 view.table.selectionModel().SelectionFlag.Deselect
                 | view.table.selectionModel().SelectionFlag.Rows,
             )
-    view.mark_action.trigger()
+    view.actions_button.mark_action.trigger()
     kinds = {row_.id: row_.entry.kind for row_ in view.table.rows()}
     assert kinds[rent] is EntryKind.TRANSFER
     assert kinds[refund] is EntryKind.REFUND
@@ -876,3 +894,223 @@ def test_canceled_envelope_dialog_shows_a_partly_saved_envelope(
         dialogs.setattr(QMessageBox, "warning", lambda *args: None)
         view.empty_card.findChild(Button).click()
     assert view.grid.count() == 1
+
+
+@pytest.fixture
+def trip(window, services, purchase_and_refund):
+    group = services.sharing.create_group("Urlaub")
+    erika = services.sharing.add_person(group.id, "Erika")
+    window.accounts_view.data_changed.emit()
+    return group, erika
+
+
+def select(view, transaction_id):
+    position = [row.id for row in view.table.rows()].index(transaction_id)
+    view.table.selectRow(position)
+
+
+def test_shares_a_payment_equally_and_by_amount(
+    window, services, monkeypatch, purchase_and_refund, trip
+):
+    group, erika = trip
+    rent = purchase_and_refund[Decimal("-800.00")].transaction.id
+    view = window.transactions_view
+    select(view, rent)
+    assert view.actions_button.share_action.isEnabled()
+
+    monkeypatch.setattr(ShareDialog, "exec", lambda dialog: dialog.accept() or 1)
+    view.actions_button.share_action.trigger()
+    shared = next(r for r in view.table.rows() if r.id == rent)
+    assert shared.entry.own_amount == Decimal("-400.00")
+    assert services.sharing.debts(group.id)[0].open == Decimal("400.00")
+
+    def by_amount(dialog):
+        assert dialog.chosen_ids() == ["", erika.id]
+        dialog.mode_control._group.button(1).click()
+        dialog._amount_edits[""].setText("500")
+        dialog._amount_edits[erika.id].setText("200")
+        dialog.accept()
+        assert "fehlen" in dialog.amounts_field._message.text()
+        dialog._amount_edits[erika.id].setText("300")
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(ShareDialog, "exec", by_amount)
+    select(view, rent)
+    view.actions_button.share_action.trigger()
+    assert services.sharing.debts(group.id)[0].open == Decimal("300.00")
+    select(view, rent)
+    view.actions_button.unshare_action.trigger()
+    assert services.sharing.debts(group.id)[0].open == 0
+
+
+def test_existing_shares_are_shown_only_for_their_group(
+    window, services, monkeypatch, purchase_and_refund, trip
+):
+    group, erika = trip
+    other = services.sharing.create_group("WG")
+    services.sharing.add_person(other.id, "Max")
+    rent = purchase_and_refund[Decimal("-800.00")].transaction.id
+    services.sharing.share(rent, group.id, [erika.id])
+    window.accounts_view.data_changed.emit()
+    view = window.transactions_view
+
+    def switch_group(dialog):
+        assert dialog.chosen_ids() == [erika.id]
+        dialog.group_box.setCurrentIndex(dialog.group_box.findData(other.id))
+        assert len(dialog.chosen_ids()) == 2
+        assert dialog._amount_edits[""].text() == ""
+        return 0
+
+    monkeypatch.setattr(ShareDialog, "exec", switch_group)
+    select(view, rent)
+    view.actions_button.share_action.trigger()
+
+
+def test_a_split_by_one_cent_reopens_as_entered_amounts(
+    window, services, monkeypatch, purchase_and_refund, trip
+):
+    group, erika = trip
+    rent = purchase_and_refund[Decimal("-800.00")].transaction.id
+    amounts = {"": Decimal("399.99"), erika.id: Decimal("400.01")}
+    services.sharing.share(rent, group.id, ["", erika.id], amounts)
+    window.accounts_view.data_changed.emit()
+    view = window.transactions_view
+    seen = []
+    monkeypatch.setattr(
+        ShareDialog, "exec", lambda dialog: seen.append(dialog.mode_control.selected())
+    )
+    select(view, rent)
+    view.actions_button.share_action.trigger()
+    assert seen == [1]
+
+
+def test_sharing_with_nobody_asks_for_a_person(
+    window, monkeypatch, purchase_and_refund, trip
+):
+    rent = purchase_and_refund[Decimal("-800.00")].transaction.id
+    view = window.transactions_view
+
+    def nobody(dialog):
+        dialog.mode_control._group.button(1).click()
+        for box in dialog._boxes.values():
+            box.setChecked(False)
+        dialog.accept()
+        assert "mindestens eine Person" in dialog.people_field._message.text()
+        return dialog.result()
+
+    monkeypatch.setattr(ShareDialog, "exec", nobody)
+    select(view, rent)
+    view.actions_button.share_action.trigger()
+
+
+def test_repayment_dialog_shows_the_current_person(
+    window, services, monkeypatch, purchase_and_refund, trip
+):
+    group, erika = trip
+    other = services.sharing.create_group("WG")
+    max_ = services.sharing.add_person(other.id, "Max")
+    incoming = purchase_and_refund[Decimal("25.00")].transaction.id
+    services.sharing.repay(incoming, other.id, max_.id)
+    window.accounts_view.data_changed.emit()
+    view = window.transactions_view
+    seen = []
+    monkeypatch.setattr(
+        RepaymentDialog,
+        "exec",
+        lambda dialog: seen.append(
+            (dialog.group_box.currentData(), dialog.person_box.currentData())
+        ),
+    )
+    select(view, incoming)
+    view.actions_button.repay_action.trigger()
+    assert seen == [(other.id, max_.id)]
+
+
+def test_own_part_is_empty_for_transfers_and_repayments(
+    window, services, purchase_and_refund, trip
+):
+    group, erika = trip
+    incoming = purchase_and_refund[Decimal("25.00")].transaction.id
+    services.sharing.repay(incoming, group.id, erika.id)
+    window.accounts_view.data_changed.emit()
+    row_ = next(r for r in window.transactions_view.table.rows() if r.id == incoming)
+    assert texts_of(row_)["Eigener Anteil"] == ""
+
+
+def test_marks_only_the_unlinked_transactions_as_transfer(
+    window, services, purchase_and_refund, trip
+):
+    group, erika = trip
+    rent = purchase_and_refund[Decimal("-800.00")].transaction.id
+    services.sharing.share(rent, group.id, [erika.id])
+    window.accounts_view.data_changed.emit()
+    view = window.transactions_view
+    view.table.selectAll()
+    view.actions_button.mark_action.trigger()
+    kinds = {row.id: row.entry.kind for row in view.table.rows()}
+    assert kinds[rent] is EntryKind.EXPENSE
+    assert EntryKind.TRANSFER in kinds.values()
+
+
+def test_assigns_and_removes_a_repayment(
+    window, services, monkeypatch, purchase_and_refund, trip
+):
+    group, erika = trip
+    incoming = purchase_and_refund[Decimal("25.00")].transaction.id
+    view = window.transactions_view
+    select(view, incoming)
+    monkeypatch.setattr(RepaymentDialog, "exec", lambda dialog: dialog.accept() or 1)
+    view.actions_button.repay_action.trigger()
+    repaid = next(r for r in view.table.rows() if r.id == incoming)
+    assert texts_of(repaid)["Art"] == "Rückzahlung"
+    assert services.sharing.debts(group.id)[0].repaid == Decimal("25.00")
+    select(view, incoming)
+    view.actions_button.unrepay_action.trigger()
+    assert services.sharing.debts(group.id)[0].repaid == 0
+
+
+def texts_of(row_):
+    from finance_dashboard.frontend.presenters.transactions import TRANSACTION_COLUMNS
+
+    return {column.title: column.text(row_) for column in TRANSACTION_COLUMNS}
+
+
+def test_sharing_without_groups_explains_what_to_do(
+    window, services, purchase_and_refund, warnings
+):
+    view = window.transactions_view
+    select(view, purchase_and_refund[Decimal("-800.00")].transaction.id)
+    view.actions_button.share_action.trigger()
+    assert warnings == ["Lege zuerst unter „Gruppen“ eine Gruppe an."]
+
+
+def test_manages_groups_and_people(window, services, monkeypatch):
+    def enter(name):
+        def exec_dialog(dialog):
+            dialog.name_edit.setText(name)
+            dialog.accept()
+            return dialog.result()
+
+        monkeypatch.setattr(NameDialog, "exec", exec_dialog)
+
+    view = window.groups_view
+    window.show_view(view)
+    assert view.empty_card.isVisible()
+    enter("WG")
+    view.empty_card.findChild(Button).click()
+    enter("Urlaub")
+    view.create_button.click()
+    assert [view.group_list.item(i).text() for i in range(2)] == ["WG", "Urlaub"]
+    view.group_list.setCurrentRow(1)
+    enter("Erika")
+    view.add_person_button.click()
+    assert view.group_list.currentRow() == 1
+    assert [debt.person.name for debt in view.debt_table.rows()] == ["Erika"]
+    assert view.summary_label.text() == "Niemand schuldet dir etwas."
+    view.debt_table.selectRow(0)
+    monkeypatch.setattr(DeleteDialog, "confirmed", lambda dialog: True)
+    view.delete_person_button.click()
+    assert view.debt_table.rows() == []
+    view.delete_group_button.click()
+    assert view.group_list.count() == 1

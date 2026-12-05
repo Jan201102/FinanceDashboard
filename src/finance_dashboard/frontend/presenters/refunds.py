@@ -1,6 +1,5 @@
 """Texts and columns of the dialog that links a refund to its purchase."""
 
-from finance_dashboard.backend.domain.ledger import LedgerEntry
 from finance_dashboard.backend.domain.refunds import PurchaseCandidate
 from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.columns import Column
@@ -34,11 +33,3 @@ CANDIDATE_COLUMNS: tuple[Column[PurchaseCandidate], ...] = (
         is_right_aligned=True,
     ),
 )
-
-
-def describe_refund(entry: LedgerEntry) -> str:
-    details = entry.transaction.details
-    return (
-        f"{format_amount(details.amount, show_plus=True)} von "
-        f"{details.counterparty or 'unbekannt'} am {format_date(details.booking_date)}"
-    )

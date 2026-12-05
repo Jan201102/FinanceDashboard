@@ -81,6 +81,8 @@ def service():
         categories,
         assignments,
         refunds,
+        InMemoryRepository(),
+        InMemoryRepository(),
     )
     return AnalysisService(ledger, categories)
 

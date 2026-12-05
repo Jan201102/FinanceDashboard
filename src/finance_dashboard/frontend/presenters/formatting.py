@@ -26,6 +26,11 @@ def text_sort_key(text: str) -> str:
     return normalize("NFD", text.casefold())
 
 
+def format_input_amount(amount: Decimal) -> str:
+    """Return an amount as the user enters it, e.g. 1.234,50."""
+    return f"{amount:,.2f}".translate(str.maketrans(",.", ".,"))
+
+
 def parse_amount(text: str) -> Decimal | None:
     """Parse an amount entered by the user. Return None if it is invalid."""
     text = text.replace("€", "").replace(MINUS, "-").strip()

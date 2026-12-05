@@ -16,7 +16,11 @@ from finance_dashboard.backend.adapters.storage.codecs import (
     EnvelopeAccountCodec,
     EnvelopeCategoryCodec,
     EnvelopeCodec,
+    ExpenseShareCodec,
+    GroupCodec,
+    PersonCodec,
     RefundCodec,
+    RepaymentCodec,
     SettingCodec,
     TransactionCodec,
     TransferCorrectionCodec,
@@ -34,6 +38,7 @@ from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.application.refund_service import RefundService
 from finance_dashboard.backend.application.services import Services
+from finance_dashboard.backend.application.sharing_service import SharingService
 from finance_dashboard.backend.application.settings import Setting, Settings
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
 from finance_dashboard.backend.domain.categories import Assignment, Category
@@ -43,6 +48,12 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeCategory,
 )
 from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.sharing import (
+    ExpenseShare,
+    Group,
+    Person,
+    Repayment,
+)
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
 
@@ -62,6 +73,10 @@ class Repositories:
     envelopes: Repository[Envelope]
     envelope_categories: Repository[EnvelopeCategory]
     envelope_accounts: Repository[EnvelopeAccount]
+    groups: Repository[Group]
+    people: Repository[Person]
+    shares: Repository[ExpenseShare]
+    repayments: Repository[Repayment]
 
 
 def data_directory() -> Path:
@@ -91,6 +106,10 @@ def create_repositories(directory: Path) -> Repositories:
         envelope_accounts=CsvRepository(
             directory / "envelope_accounts.csv", EnvelopeAccountCodec()
         ),
+        groups=CsvRepository(directory / "groups.csv", GroupCodec()),
+        people=CsvRepository(directory / "people.csv", PersonCodec()),
+        shares=CsvRepository(directory / "expense_shares.csv", ExpenseShareCodec()),
+        repayments=CsvRepository(directory / "repayments.csv", RepaymentCodec()),
     )
 
 
@@ -103,6 +122,8 @@ def create_services(repositories: Repositories) -> Services:
         categories=repositories.categories,
         assignments=repositories.assignments,
         refunds=repositories.refunds,
+        shares=repositories.shares,
+        repayments=repositories.repayments,
     )
     categorization = CategorizationService(
         algorithms=available_algorithms(),
@@ -120,6 +141,8 @@ def create_services(repositories: Repositories) -> Services:
                 repositories.transfer_corrections,
                 repositories.assignments,
                 repositories.refunds,
+                repositories.shares,
+                repositories.repayments,
             ],
         ),
         imports=ImportService(
@@ -145,5 +168,12 @@ def create_services(repositories: Repositories) -> Services:
             envelopes=repositories.envelopes,
             envelope_categories=repositories.envelope_categories,
             envelope_accounts=repositories.envelope_accounts,
+        ),
+        sharing=SharingService(
+            ledger=ledger,
+            groups=repositories.groups,
+            people=repositories.people,
+            shares=repositories.shares,
+            repayments=repositories.repayments,
         ),
     )

@@ -21,6 +21,7 @@ KIND_NAMES = {
     EntryKind.INCOME: "Einnahme",
     EntryKind.TRANSFER: "Umbuchung",
     EntryKind.REFUND: "Erstattung",
+    EntryKind.REPAYMENT: "Rückzahlung",
 }
 
 
@@ -64,8 +65,15 @@ TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
         is_right_aligned=True,
         is_income=lambda row: row.entry.kind is EntryKind.INCOME,
     ),
+    Column(
+        "Eigener Anteil",
+        lambda row: _own_part(row.entry),
+        120,
+        sort_key=lambda row: row.entry.own_amount,
+        is_right_aligned=True,
+    ),
     Column("Konto", lambda row: row.account_name, 120),
-    Column("Art", lambda row: KIND_NAMES[row.entry.kind], 100),
+    Column("Art", lambda row: _kind_name(row.entry), 140),
     Column(
         "Valuta",
         lambda row: format_date(row.details.value_date),
@@ -76,6 +84,26 @@ TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
     Column("IBAN", lambda row: row.details.counterparty_iban, 220),
     Column("Gläubiger-ID", lambda row: row.details.creditor_id, 180),
 )
+
+
+def describe_payment(entry: LedgerEntry) -> str:
+    details = entry.transaction.details
+    return (
+        f"{format_amount(details.amount, show_plus=True)} von "
+        f"{details.counterparty or 'unbekannt'} am {format_date(details.booking_date)}"
+    )
+
+
+def _kind_name(entry: LedgerEntry) -> str:
+    name = KIND_NAMES[entry.kind]
+    return f"{name} (geteilt)" if entry.is_shared else name
+
+
+def _own_part(entry: LedgerEntry) -> str:
+    """Show the own part only where sharing changes it, so the column is easy to scan."""
+    if entry.own_amount == entry.transaction.details.amount or not entry.counts:
+        return ""
+    return format_amount(entry.own_amount, show_plus=True)
 
 
 def booked_in(

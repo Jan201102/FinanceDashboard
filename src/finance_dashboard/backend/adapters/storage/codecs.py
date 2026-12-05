@@ -18,6 +18,12 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeCategory,
 )
 from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.sharing import (
+    ExpenseShare,
+    Group,
+    Person,
+    Repayment,
+)
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -132,6 +138,62 @@ class EnvelopeAccountCodec(Codec):
 
     def from_row(self, row: dict[str, str]) -> EnvelopeAccount:
         return EnvelopeAccount(row["account_id"])
+
+
+class GroupCodec(Codec):
+    columns = ("id", "name")
+
+    def to_row(self, item: Group) -> dict[str, str]:
+        return {"id": item.id, "name": item.name}
+
+    def from_row(self, row: dict[str, str]) -> Group:
+        return Group(row["id"], row["name"])
+
+
+class PersonCodec(Codec):
+    columns = ("id", "group_id", "name")
+
+    def to_row(self, item: Person) -> dict[str, str]:
+        return {"id": item.id, "group_id": item.group_id, "name": item.name}
+
+    def from_row(self, row: dict[str, str]) -> Person:
+        return Person(row["id"], row["group_id"], row["name"])
+
+
+class ExpenseShareCodec(Codec):
+    """The person ID is empty for the user."""
+
+    columns = ("transaction_id", "group_id", "person_id", "amount")
+
+    def to_row(self, item: ExpenseShare) -> dict[str, str]:
+        return {
+            "transaction_id": item.transaction_id,
+            "group_id": item.group_id,
+            "person_id": item.person_id,
+            "amount": format(item.amount, "f"),
+        }
+
+    def from_row(self, row: dict[str, str]) -> ExpenseShare:
+        return ExpenseShare(
+            row["transaction_id"],
+            row["group_id"],
+            row["person_id"],
+            _parse_amount(row, "amount"),
+        )
+
+
+class RepaymentCodec(Codec):
+    columns = ("transaction_id", "group_id", "person_id")
+
+    def to_row(self, item: Repayment) -> dict[str, str]:
+        return {
+            "transaction_id": item.transaction_id,
+            "group_id": item.group_id,
+            "person_id": item.person_id,
+        }
+
+    def from_row(self, row: dict[str, str]) -> Repayment:
+        return Repayment(row["transaction_id"], row["group_id"], row["person_id"])
 
 
 class RefundCodec(Codec):

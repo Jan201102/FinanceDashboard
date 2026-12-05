@@ -17,6 +17,7 @@ from finance_dashboard.backend.domain.analysis import MainSpending, PartSpending
 from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.envelopes import Envelope, EnvelopeStatus
 from finance_dashboard.backend.domain.ledger import EntryKind, create_ledger
+from finance_dashboard.backend.domain.sharing import Debt, Person
 from finance_dashboard.backend.domain.statements import Balance, Statement
 from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.accounts import (
@@ -39,11 +40,14 @@ from finance_dashboard.frontend.presenters.categories import (
 from finance_dashboard.frontend.presenters.columns import CategoryMark, Column
 from finance_dashboard.frontend.presenters.envelopes import (
     category_options,
-    format_budget,
     month_totals,
 )
-from finance_dashboard.frontend.presenters.formatting import parse_amount
+from finance_dashboard.frontend.presenters.formatting import (
+    format_input_amount,
+    parse_amount,
+)
 from finance_dashboard.frontend.presenters.imports import PreviewResult, load_preview
+from finance_dashboard.frontend.presenters.sharing import debt_summary, share_sum_text
 from finance_dashboard.frontend.presenters.transactions import (
     KIND_NAMES,
     TRANSACTION_COLUMNS,
@@ -254,8 +258,8 @@ def test_month_totals_and_budget_format():
         Decimal("1200.0"),
         Decimal("50"),
     )
-    assert format_budget(Decimal("1234.5")) == "1.234,50"
-    assert parse_amount(format_budget(Decimal("1234.5"))) == Decimal("1234.50")
+    assert format_input_amount(Decimal("1234.5")) == "1.234,50"
+    assert parse_amount(format_input_amount(Decimal("1234.5"))) == Decimal("1234.50")
 
 
 def test_transaction_list_shows_a_refund_where_it_was_booked():
@@ -283,3 +287,49 @@ def test_category_deletion_names_several_envelopes():
     assert category_delete_consequence(0, ["A", "B"]).endswith(
         "Die Umschläge „A“, „B“ zählen sie dann nicht mehr."
     )
+
+
+def test_shared_expense_shows_its_own_part():
+    entries = create_ledger(
+        [transaction("dinner", amount="-90.00"), transaction("rent", amount="-5.00")],
+        set(),
+        {},
+        {},
+        own_amounts={"dinner": Decimal("-30.00")},
+    )
+    shared, normal = create_rows(entries, [], [])
+    assert texts(TRANSACTION_COLUMNS, shared)["Art"] == "Ausgabe (geteilt)"
+    assert texts(TRANSACTION_COLUMNS, shared)["Eigener Anteil"] == format_amount(
+        Decimal("-30")
+    )
+    assert texts(TRANSACTION_COLUMNS, normal)["Eigener Anteil"] == ""
+
+
+def test_share_sum_says_what_is_missing():
+    total = Decimal("90")
+    assert "ganze Betrag" in share_sum_text({"a": Decimal("90")}, total)
+    assert "fehlen" in share_sum_text({"a": Decimal("80")}, total)
+    assert "zu viel" in share_sum_text({"a": Decimal("100")}, total)
+    assert "Gib für jede" in share_sum_text({"a": None}, total)
+
+
+def test_debt_summary():
+    erika = Person("p1", "g1", "Erika")
+    assert debt_summary([Debt(erika, Decimal("30"), Decimal("0"), Decimal("0"))]) == (
+        f"Insgesamt schulden sie dir {format_amount(Decimal('30'))}."
+    )
+    assert debt_summary([Debt(erika, Decimal("0"), Decimal("0"), Decimal("0"))]) == (
+        "Niemand schuldet dir etwas."
+    )
+
+
+def test_debts_and_overpayments_do_not_cancel_out():
+    erika, max_ = Person("p1", "g1", "Erika"), Person("p2", "g1", "Max")
+    summary = debt_summary(
+        [
+            Debt(erika, Decimal("10"), Decimal("0"), Decimal("0")),
+            Debt(max_, Decimal("0"), Decimal("0"), Decimal("10")),
+        ]
+    )
+    assert "schulden sie dir" in summary
+    assert "zu viel" in summary

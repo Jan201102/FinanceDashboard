@@ -1,6 +1,8 @@
 """Access to the ledger and correction of transfers."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
 
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import Repository
@@ -12,11 +14,52 @@ from finance_dashboard.backend.domain.refunds import (
     purchases_by_refund,
     valid_refunds,
 )
+from finance_dashboard.backend.domain.sharing import (
+    ExpenseShare,
+    Repayment,
+    own_amounts,
+    refund_parts,
+    shares_by_transaction,
+)
+from finance_dashboard.backend.domain.statements import StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import (
     TransferCorrection,
     find_transfers,
 )
+
+
+@dataclass(frozen=True)
+class Links:
+    """Everything the user linked to transactions. It beats transfer detection."""
+
+    refunds: tuple[Refund, ...]
+    shares: Mapping[str, Mapping[str, Decimal]]
+    """Shares by purchase ID, then by person ID."""
+    repayments: tuple[Repayment, ...]
+    details: Mapping[str, StatementTransaction]
+    """Imported data of every existing transaction, by ID."""
+
+    def ids(self) -> set[str]:
+        """Return the IDs of all linked transactions. The only definition of linked."""
+        refund_ids = {id_ for refund in self.refunds for id_ in refund.transaction_ids}
+        repayment_ids = {repayment.transaction_id for repayment in self.repayments}
+        return refund_ids | set(self.shares) | repayment_ids
+
+    def refund_parts(self) -> dict[str, dict[str, Decimal]]:
+        """Split the refunds of shared purchases by person, as sharing.refund_parts."""
+        details = self.details
+        parts = {}
+        for purchase_id, people in self.shares.items():
+            refunds = sorted(
+                (details[r.refund_id].booking_date, r.refund_id)
+                for r in self.refunds
+                if r.purchase_id == purchase_id
+            )
+            parts |= refund_parts(
+                people, [(id_, details[id_].amount) for _, id_ in refunds]
+            )
+        return parts
 
 
 class LedgerService:
@@ -28,6 +71,8 @@ class LedgerService:
         categories: Repository[Category],
         assignments: Repository[Assignment],
         refunds: Repository[Refund],
+        shares: Repository[ExpenseShare],
+        repayments: Repository[Repayment],
     ) -> None:
         self._accounts = accounts
         self._transactions = transactions
@@ -35,6 +80,8 @@ class LedgerService:
         self._categories = categories
         self._assignments = assignments
         self._refunds = refunds
+        self._shares = shares
+        self._repayments = repayments
 
     def entries(self, account_ids: Collection[str] | None = None) -> list[LedgerEntry]:
         """Return the entries that count for the given accounts, or for all for None.
@@ -43,18 +90,22 @@ class LedgerService:
         """
         # Transfers can only be detected with the transactions of all accounts.
         transactions = self._transactions.load()
-        refunds = self._valid_refunds(transactions)
+        links = self._links(transactions)
+        linked_ids = links.ids()
         transfer_ids = find_transfers(
             self._accounts.load(),
             transactions,
             self._transfer_corrections.load(),
-            linked_ids=_linked_ids(refunds),
+            linked_ids=linked_ids,
         )
         ledger = create_ledger(
             transactions,
             transfer_ids,
             categories=self._assigned_categories(),
-            purchases=purchases_by_refund(refunds),
+            purchases=purchases_by_refund(links.refunds),
+            own_amounts=own_amounts(links.shares, links.refund_parts()),
+            repayment_ids={r.transaction_id for r in links.repayments},
+            linked_ids=linked_ids,
         )
         return [
             entry
@@ -62,13 +113,21 @@ class LedgerService:
             if account_ids is None or entry.account_id in account_ids
         ]
 
+    def entry(self, transaction_id: str) -> LedgerEntry:
+        """Return the entry of a transaction. Raise InvalidInputError if it is gone."""
+        for entry in self.entries():
+            if entry.transaction.id == transaction_id:
+                return entry
+        raise InvalidInputError("Den Umsatz gibt es nicht mehr.")
+
     def set_transfer(self, transaction_ids: Collection[str], is_transfer: bool) -> None:
         """Override the detection for the given transactions (IMP-8)."""
-        linked_ids = _linked_ids(self._valid_refunds(self._transactions.load()))
+        linked_ids = self._links(self._transactions.load()).ids()
         if is_transfer and not linked_ids.isdisjoint(transaction_ids):
             raise InvalidInputError(
-                "Ein Kauf mit Erstattung kann keine Umbuchung sein. Löse zuerst bei "
-                "der Erstattung die Verknüpfung."
+                "Ein verknüpfter Umsatz kann keine Umbuchung sein: eine Erstattung, "
+                "ein Kauf mit Erstattung, eine geteilte Ausgabe oder eine Rückzahlung. "
+                "Löse zuerst die Verknüpfung."
             )
         others = [
             correction
@@ -78,8 +137,22 @@ class LedgerService:
         changed = [TransferCorrection(id_, is_transfer) for id_ in transaction_ids]
         self._transfer_corrections.save([*others, *changed])
 
-    def _valid_refunds(self, transactions: tuple[Transaction, ...]) -> list[Refund]:
-        return valid_refunds(self._refunds.load(), {t.id for t in transactions})
+    def links(self) -> Links:
+        """Return the links set by the user, without those to deleted transactions."""
+        return self._links(self._transactions.load())
+
+    def _links(self, transactions: tuple[Transaction, ...]) -> Links:
+        details = {transaction.id: transaction.details for transaction in transactions}
+        return Links(
+            refunds=tuple(valid_refunds(self._refunds.load(), details)),
+            shares=shares_by_transaction(
+                s for s in self._shares.load() if s.transaction_id in details
+            ),
+            repayments=tuple(
+                r for r in self._repayments.load() if r.transaction_id in details
+            ),
+            details=details,
+        )
 
     def _assigned_categories(self) -> dict[str, str]:
         """Return the category by transaction, without categories that do not exist."""
@@ -89,7 +162,3 @@ class LedgerService:
             for assignment in self._assignments.load()
             if assignment.category_id in category_ids
         }
-
-
-def _linked_ids(refunds: list[Refund]) -> set[str]:
-    return {id_ for refund in refunds for id_ in refund.transaction_ids}
