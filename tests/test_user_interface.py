@@ -31,7 +31,11 @@ from finance_dashboard.frontend.envelope_dialog import EnvelopeDialog
 from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.main_window import MainWindow
 from finance_dashboard.frontend.name_dialog import NameDialog
-from finance_dashboard.frontend.presenters.analysis import Share
+from finance_dashboard.frontend.presenters.analysis import (
+    PartRow,
+    Share,
+    create_overview,
+)
 from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.envelopes import category_options
 from finance_dashboard.frontend.presenters.formatting import parse_amount
@@ -755,6 +759,87 @@ def test_clicking_a_category_shows_its_parts(window, services, purchase_and_refu
     assert view.detail_card.isHidden()
 
 
+def test_clicking_a_part_in_the_chart_shows_its_transactions(
+    window, services, purchase_and_refund
+):
+    home = next(c for c in services.categories.categories() if c.name == "Wohnen")
+    view = window.analysis_view
+    window.show_view(view)
+    view.chart_area.currentWidget().part_clicked.emit(
+        next(
+            i
+            for i, s in enumerate(create_overview(view._spending).shares)
+            if s.key == home.id
+        ),
+        0,
+    )
+    assert not view.detail_card.isHidden()
+    assert [row.name for row in view.detail_table.selected_rows()] == [
+        "Ohne Unterkategorie"
+    ]
+    assert not view.transactions_card.isHidden()
+
+
+def test_a_part_clicked_in_the_chart_is_the_only_selected_row(
+    window, services, purchase_and_refund
+):
+    home = next(c for c in services.categories.categories() if c.name == "Wohnen")
+    rent = services.categories.create("Miete", home.id)
+    power = services.categories.create("Strom", home.id)
+    entries = {e.transaction.details.amount: e for e in services.ledger.entries()}
+    services.categorization.set_category(
+        {entries[Decimal("-800.00")].transaction.id}, rent.id
+    )
+    services.categorization.set_category(
+        {entries[Decimal("-60.00")].transaction.id}, power.id
+    )
+    view = window.analysis_view
+    window.show_view(view)
+    view.unit_control._group.button(1).click()  # the year, with both parts
+    view.select(home.id, rent.id)
+    # Ctrl, as if the user held it while clicking the ring.
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    QTest.keyPress(view.detail_table, Qt.Key.Key_Control, ctrl)
+    try:
+        view.select(home.id, power.id)
+    finally:
+        QTest.keyRelease(view.detail_table, Qt.Key.Key_Control)
+    assert [row.category_id for row in view.detail_table.selected_rows()] == [power.id]
+
+
+# Spare height and a scroll bar that appears used to resize the ring.
+@pytest.mark.parametrize("size", [(1600, 1000), (1400, 700)])
+def test_ring_keeps_its_size_when_details_open(
+    qapp, window, services, purchase_and_refund, size
+):
+    home = next(c for c in services.categories.categories() if c.name == "Wohnen")
+    view = window.analysis_view
+    window.resize(*size)
+    window.show_view(view)
+    qapp.processEvents()
+    ring = view.chart_area.currentWidget()._view
+    before = (ring.size(), view.chart_area.height())
+    view.select(home.id, home.id)
+    qapp.processEvents()
+    assert not view.transactions_card.isHidden()
+    assert (ring.size(), view.chart_area.height()) == before
+
+
+def test_opening_another_category_selects_none_of_its_parts(
+    window, services, purchase_and_refund
+):
+    home = next(c for c in services.categories.categories() if c.name == "Wohnen")
+    view = window.analysis_view
+    window.show_view(view)
+    view.unit_control._group.button(1).click()  # the year, with Konsum in July
+    fun = next(c for c in services.categories.categories() if c.name == "Konsum")
+    view.select(home.id, home.id)
+    assert view.detail_table.selected_rows()
+    view.select(fun.id)
+    assert view.detail_table.selected_rows() == []
+    assert view.transactions_card.isHidden()
+
+
 def test_empty_period_says_what_to_do(window, services, purchase_and_refund):
     view = window.analysis_view
     window.show_view(view)
@@ -768,10 +853,158 @@ def test_pie_chart_reports_clicks_with_the_category_key(qapp):
         Share(None, "Offen", Decimal("5"), None),
     ]
     clicked = []
-    widget = PieChart().create(shares, clicked.append)
+    widget = PieChart().create(shares, lambda *args: clicked.append(args))
     widget.category_clicked.emit(1)
-    assert clicked == [None]
+    assert clicked == [(None, None)]
     assert isinstance(available_charts()[0], PieChart)
+
+
+HOME_WITH_PARTS = Share(
+    "home",
+    "Wohnen",
+    Decimal("90"),
+    0,
+    (
+        PartRow("Miete", Decimal("80"), "rent"),
+        PartRow("Strom", Decimal("20"), "power"),
+        PartRow("Ohne Unterkategorie", Decimal("-10"), "home"),
+    ),
+)
+
+
+def test_pie_chart_reports_clicks_on_a_part_with_its_category(qapp):
+    clicked = []
+    widget = PieChart().create([HOME_WITH_PARTS], lambda *args: clicked.append(args))
+    widget.part_clicked.emit(0, 1)
+    assert clicked == [("home", "power")]
+
+
+def test_outer_ring_fills_the_angle_of_its_category(qapp):
+    shares = [HOME_WITH_PARTS, Share(None, "Offen", Decimal("10"), None)]
+    widget = PieChart().create(shares, lambda *args: None)
+    # The negative part is not drawn, so the others are scaled down to 90.
+    drawn = [s.value() for s in widget._outer.slices()]
+    assert drawn == pytest.approx([72, 18, 10])
+    assert [s.label() for s in widget._outer.slices()] == ["Miete", "Strom", "Offen"]
+
+
+def test_outer_ring_names_the_main_category_for_its_own_spending(qapp):
+    share = Share(
+        "home",
+        "Wohnen",
+        Decimal("30"),
+        0,
+        (
+            PartRow("Miete", Decimal("20"), "rent"),
+            PartRow("Ohne Unterkategorie", Decimal("10"), "home"),
+        ),
+    )
+    widget = PieChart().create([share], lambda *args: None)
+    assert [s.label() for s in widget._outer.slices()] == ["Miete", "Wohnen"]
+
+
+def test_switch_is_hidden_without_any_subcategory(qapp):
+    share = Share(
+        "home",
+        "Wohnen",
+        Decimal("5"),
+        0,
+        (PartRow("Ohne Unterkategorie", Decimal("5"), "home"),),
+    )
+    widget = PieChart().create([share], lambda *args: None)
+    assert widget.parts_switch.isHidden()
+
+
+def test_switch_is_shown_for_a_single_subcategory(qapp):
+    share = Share(
+        "home", "Wohnen", Decimal("5"), 0, (PartRow("Miete", Decimal("5"), "rent"),)
+    )
+    widget = PieChart().create([share], lambda *args: None)
+    assert not widget.parts_switch.isHidden()
+
+
+def test_legend_lists_only_main_categories(qapp):
+    widget = PieChart().create([HOME_WITH_PARTS], lambda *args: None)
+    widget.parts_switch.click()
+    buttons = [b for b in widget.findChildren(Button) if b.property("legend")]
+    assert [b.text() for b in buttons] == ["Wohnen"]
+
+
+def test_hovering_a_slice_highlights_its_legend_row_and_back(qapp):
+    shares = [HOME_WITH_PARTS, Share(None, "Offen", Decimal("10"), None)]
+    widget = PieChart().create(shares, lambda *args: None)
+    widget.parts_switch.click()
+    home, offen_row = widget._main_buttons
+    miete, strom, offen = widget._outer.slices()
+    before = [s.brush().color() for s in widget._outer.slices()]
+    miete.hovered.emit(True)
+    # The others fade. The part keeps its shape, so the mouse stays on it.
+    assert miete.brush().color() == before[0]
+    assert strom.brush().color() != before[1]
+    assert not miete.isExploded()
+    # A part highlights the row of its category.
+    assert home.property("highlighted")
+    assert not offen_row.property("highlighted")
+    miete.hovered.emit(False)
+    assert [s.brush().color() for s in widget._outer.slices()] == before
+    assert not home.property("highlighted")
+
+
+def test_only_parts_are_highlighted_on_hover(qapp):
+    shares = [HOME_WITH_PARTS, Share(None, "Offen", Decimal("10"), None)]
+    widget = PieChart().create(shares, lambda *args: None)
+    widget.parts_switch.click()
+    inner_home = widget._series.slices()[0]
+    miete, strom, offen = widget._outer.slices()
+    before = [s.brush().color() for s in widget._outer.slices()]
+    # A main category, in the inner ring, in the legend, or as the plain outer
+    # slice of a category without parts.
+    inner_home.hovered.emit(True)
+    offen.hovered.emit(True)
+    QApplication.sendEvent(widget._main_buttons[0], QEvent(QEvent.Type.Enter))
+    assert [s.brush().color() for s in widget._outer.slices()] == before
+    assert not widget._main_buttons[0].property("highlighted")
+
+
+def test_outer_ring_is_off_until_switched_on_and_stays_on(qapp):
+    chart = PieChart()
+    widget = chart.create([HOME_WITH_PARTS], lambda *args: None)
+    assert not widget.parts_visible()
+    assert not widget.parts_switch.isHidden()
+    widget.parts_switch.click()
+    assert widget.parts_visible()
+    assert chart.create([HOME_WITH_PARTS], lambda *args: None).parts_visible()
+
+
+def test_outer_ring_is_off_where_its_switch_is_hidden(qapp):
+    chart = PieChart()
+    chart.show_parts = True
+    own_only = Share(
+        "home",
+        "Wohnen",
+        Decimal("5"),
+        0,
+        (PartRow("Ohne Unterkategorie", Decimal("5"), "home"),),
+    )
+    widget = chart.create([own_only], lambda *args: None)
+    assert widget.parts_switch.isHidden()
+    assert not widget.parts_visible()
+    # The wish stays for the next period with subcategories.
+    assert chart.create([HOME_WITH_PARTS], lambda *args: None).parts_visible()
+
+
+def test_every_view_has_its_own_charts(qapp):
+    first, second = available_charts()[0], available_charts()[0]
+    assert first is not second
+    first.show_parts = True
+    assert not second.show_parts
+
+
+def test_switch_is_hidden_without_parts(qapp):
+    widget = PieChart().create(
+        [Share(None, "Offen", Decimal("5"), None)], lambda *args: None
+    )
+    assert widget.parts_switch.isHidden()
 
 
 def test_actions_button_is_disabled_without_selection(window, services, import_file):
@@ -787,7 +1020,7 @@ def test_actions_button_is_disabled_without_selection(window, services, import_f
 
 def test_legend_shows_an_ampersand(qapp):
     shares = [Share("a", "Essen & Trinken", Decimal("10"), 0)]
-    widget = PieChart().create(shares, lambda key: None)
+    widget = PieChart().create(shares, lambda *args: None)
     buttons = [b for b in widget.findChildren(Button) if b.property("legend")]
     assert [b.text() for b in buttons] == ["Essen && Trinken"]
 
@@ -796,7 +1029,7 @@ def test_legend_shows_an_ampersand(qapp):
 def test_every_chart_draws_shares_and_reports_their_key(qapp, chart):
     shares = [Share("home", "Wohnen", Decimal("10"), 0)]
     assert chart.name
-    assert isinstance(chart.create(shares, lambda key: None), QWidget)
+    assert isinstance(chart.create(shares, lambda *args: None), QWidget)
 
 
 def test_switching_back_from_the_year_keeps_the_month(window, purchase_and_refund):

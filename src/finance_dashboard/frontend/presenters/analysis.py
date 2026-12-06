@@ -20,13 +20,26 @@ from finance_dashboard.frontend.presenters.transactions import kind_name
 
 
 @dataclass(frozen=True)
+class PartRow:
+    """A subcategory, or the main category itself for "Ohne Unterkategorie"."""
+
+    name: str
+    amount: Decimal
+    category_id: str
+
+
+@dataclass(frozen=True)
 class Share:
-    """Spending of a main category. The key is its ID, or None for unassigned."""
+    """Spending of a main category. The key is its ID, or None for unassigned.
+
+    The parts are what the main category consists of, the largest first.
+    """
 
     key: str | None
     name: str
     amount: Decimal
     color_slot: int | None
+    parts: tuple[PartRow, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -36,15 +49,6 @@ class SpendingOverview:
     shares: list[Share]
     not_drawn: list[Share]
     total: Decimal
-
-
-@dataclass(frozen=True)
-class PartRow:
-    """A subcategory, or the main category itself for "Ohne Unterkategorie"."""
-
-    name: str
-    amount: Decimal
-    category_id: str
 
 
 @dataclass(frozen=True)
@@ -184,4 +188,6 @@ def _share(spending: MainSpending) -> Share:
     if spending.main is None:
         return Share(None, UNASSIGNED_NAME, spending.amount, None)
     main = spending.main
-    return Share(main.id, main.name, spending.amount, main.color_slot)
+    return Share(
+        main.id, main.name, spending.amount, main.color_slot, tuple(part_rows(spending))
+    )

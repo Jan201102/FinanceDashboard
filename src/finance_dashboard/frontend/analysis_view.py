@@ -3,8 +3,8 @@ down to the transactions that make up the spending of a category."""
 
 from datetime import date
 
-from PySide6.QtCore import QModelIndex
-from PySide6.QtWidgets import QHBoxLayout, QStackedWidget, QWidget
+from PySide6.QtCore import QItemSelectionModel, QModelIndex
+from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QStackedWidget, QWidget
 
 from finance_dashboard.backend.application.account_service import AccountService
 from finance_dashboard.backend.application.analysis_service import AnalysisService
@@ -137,13 +137,20 @@ class AnalysisView(View):
         self._latest = latest
         self._show()
 
-    def select(self, key: str | None) -> None:
-        """Show the parts of a main category, or None for unassigned."""
+    def select(self, key: str | None, part_id: str | None = None) -> None:
+        """Show the parts of a main category, or None for unassigned. With part_id,
+        also show the transactions of that part."""
         if key != self._selected:
             self._selected_part = None
+            # Otherwise, the table keeps a row of the old category selected.
+            self.detail_table.clearSelection()
+        if part_id is not None:
+            self._selected_part = part_id
         self._selected = key
         # The transactions of a part are read from the files, which can fail.
         try_action(self, self._show_detail)
+        if part_id is not None:
+            self._select_part_row(part_id)
 
     def select_part(self, category_id: str | None) -> None:
         """Show the transactions of a part of the selected main category, or hide
@@ -152,6 +159,17 @@ class AnalysisView(View):
         if category_id is None:
             self.detail_table.clearSelection()
         try_action(self, self._show_transactions)
+
+    def _select_part_row(self, part_id: str) -> None:
+        """Select only this row. selectRow would add to the old selection while
+        Ctrl is held."""
+        ids = [part.category_id for part in self.detail_table.rows()]
+        if part_id in ids:
+            index = self.detail_table.model().index(ids.index(part_id), 0)
+            flags = QItemSelectionModel.SelectionFlag
+            self.detail_table.selectionModel().setCurrentIndex(
+                index, flags.ClearAndSelect | flags.Rows
+            )
 
     def _toggle_part(self, index: QModelIndex) -> None:
         category_id = self.detail_table.rows()[index.row()].category_id
@@ -179,6 +197,11 @@ class AnalysisView(View):
         card = Card("Ausgaben nach Kategorie")
         card.add(row(self.account_filter, self.summary_label))
         self.chart_area.setMinimumHeight(CHART_HEIGHT)
+        # Not stretched by spare height, so the chart keeps its size when the cards
+        # below open or close.
+        self.chart_area.setSizePolicy(
+            QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed
+        )
         card.add(self.chart_area)
         card.add(self.not_drawn_label)
         card.add(self.not_drawn_table)

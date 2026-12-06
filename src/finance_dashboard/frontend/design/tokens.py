@@ -134,6 +134,7 @@ class Size:
     ICON = 16
     DOT = 12  # mark of a category
     SIDEBAR = 208
+    RING = 300  # width and height of a ring chart, the same in every window size
 
 
 class FontSize:

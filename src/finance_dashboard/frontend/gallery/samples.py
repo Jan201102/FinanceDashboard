@@ -12,7 +12,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor
 
-from finance_dashboard.frontend.design.charts import CategoryShare
+from finance_dashboard.frontend.design.charts import CategoryPart, CategoryShare
 from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.design.tables import AMOUNT_ALIGNMENT, category_dot
 from finance_dashboard.frontend.design.theme import theme
@@ -53,9 +53,33 @@ TRANSACTIONS = [
 ]
 
 SHARES = [
-    CategoryShare("Wohnen", Decimal("844.00"), 0),
-    CategoryShare("Konsum", Decimal("141.50"), 2),
-    CategoryShare("Lebenshaltung", Decimal("108.34"), 1),
+    CategoryShare(
+        "Wohnen",
+        Decimal("844.00"),
+        0,
+        (
+            CategoryPart("Miete", Decimal("780.00")),
+            CategoryPart("Strom", Decimal("64.00")),
+        ),
+    ),
+    CategoryShare(
+        "Konsum",
+        Decimal("141.50"),
+        2,
+        (
+            CategoryPart("Fahrrad", Decimal("118.50")),
+            CategoryPart("Kino", Decimal("23.00")),
+        ),
+    ),
+    CategoryShare(
+        "Lebenshaltung",
+        Decimal("108.34"),
+        1,
+        (
+            CategoryPart("Lebensmittel", Decimal("100.49")),
+            CategoryPart("Bäckerei", Decimal("7.85")),
+        ),
+    ),
     CategoryShare(UNASSIGNED, Decimal("79.90"), None),
 ]
 

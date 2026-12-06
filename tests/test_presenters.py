@@ -222,6 +222,20 @@ def test_parts_name_the_spending_without_subcategory():
     ]
 
 
+def test_shares_carry_their_parts_for_the_outer_ring():
+    spending = [
+        MainSpending(
+            HOME,
+            Decimal("850"),
+            (PartSpending(HOME, Decimal("50")), PartSpending(RENT, Decimal("800"))),
+        ),
+        MainSpending(None, Decimal("10"), ()),
+    ]
+    home, unassigned = create_overview(spending).shares
+    assert home.parts == tuple(part_rows(spending[0]))
+    assert unassigned.parts == ()
+
+
 def test_period_names():
     assert period_name(Period(2025, 3)) == "März 2025"
     assert period_name(Period(2025)) == "2025"

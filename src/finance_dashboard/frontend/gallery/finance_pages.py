@@ -54,7 +54,7 @@ def overview_page() -> QScrollArea:
                 f"{format_amount(Decimal('86.20'))} weniger als im Februar",
             ),
         ),
-        card("Ausgaben nach Kategorie", CategoryChart(SHARES)),
+        card("Ausgaben nach Kategorie", CategoryChart(SHARES, show_parts=True)),
         label("Umschläge", "heading"),
         columns(*(EnvelopeCard(*envelope) for envelope in ENVELOPES)),
         actions=_month_switcher(),

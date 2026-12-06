@@ -101,6 +101,7 @@ QPushButton[variant="ghost"]:disabled {
 QPushButton[legend="true"] {
     color: $text; font-weight: 400; text-align: left; padding: 0 8px;
 }
+QPushButton[legend="true"][highlighted="true"] { background: $hover; }
 QPushButton[hasMenu="true"] { padding-right: 30px; }
 QPushButton::menu-indicator {
     image: url("$icon_down"); width: 16px; height: 16px;
