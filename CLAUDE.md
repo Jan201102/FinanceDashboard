@@ -27,6 +27,23 @@ Run from the project root. Use the virtual environment in `.venv`.
 
 Imports point inward only: `frontend` and `adapters` → `application` → `domain`. The frontend never imports adapters, and the backend never imports the frontend or PySide6. `tests/test_architecture.py` checks this.
 
+## Adding an import format (bank export)
+
+A format is one module in `src/finance_dashboard/backend/adapters/formats/`. Modules there are found automatically (`formats/__init__.py`), so no other file changes (IMP-3). Steps:
+
+1. Ask the user for a sample export, and only look at its header and the shape of its rows. Never copy real values into code, tests or commits.
+2. Create `formats/<bank>.py`. It must define a module-level `FORMAT` with `name: str` (shown in the import dialog, unique) and `parse(content: bytes) -> Statement` (the `StatementFormat` protocol in `application/ports.py`).
+3. Use the helpers in `adapters/csv_statements.py`:
+   - `parse_table(content, encoding, COLUMNS, name, parse_row, delimiter=";")` finds the header row that equals `COLUMNS` exactly (lines above it are skipped), calls `parse_row(row: dict[str, str])` for every row and collects all problems (IMP-4).
+   - `parse_date` (`DD.MM.YYYY`), `parse_amount` (`-1.234,56`), `require_euro`. Write private helpers for other layouts, as `trade_republic.py` does.
+   - In `parse_row`, raise `ValueError` with a German message for an invalid row. Reject anything the layout does not clearly explain instead of guessing.
+4. Return `Statement(transactions=tuple(...), closing_balance=Balance(amount, date) or None, account_iban="")` from `domain/statements.py`. Fill each `StatementTransaction`: amounts as `Decimal` in euros, negative for spending; text fields the export lacks are `""`. If the export has no balance, return `None`; the app then asks the user (IMP-6). Do not remove duplicates: the import does that (IMP-5).
+5. A variant of an existing format reuses its class with other columns, see `gls_bank_category.py`.
+6. Add `tests/test_<bank>.py` with made-up data, following `tests/test_trade_republic.py`: build rows from a helper, and test discovery (`FORMAT in available_formats()`), a parsed row, the balance, identical rows kept, all invalid rows reported with their line, and rejection of other files.
+7. Describe the layout and its known limits in the module docstring, then run the tests.
+
+Examples: `trade_republic.py` (comma-separated, no balance), `gls_bank.py` (balance per row), `gls_bank_2021.py` (balance in separate rows).
+
 ## Conventions
 
 - Never commit real transaction data. Use made-up data in tests.
