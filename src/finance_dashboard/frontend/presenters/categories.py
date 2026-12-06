@@ -11,6 +11,8 @@ from finance_dashboard.backend.domain.categories import (
 from finance_dashboard.frontend.presenters.formatting import text_sort_key
 
 UNASSIGNED_NAME = "Nicht zugeordnet"
+# Category column of a refund whose purchases have different categories (ANA-5).
+SEVERAL_CATEGORIES_NAME = "Mehrere Kategorien"
 
 
 @dataclass(frozen=True)

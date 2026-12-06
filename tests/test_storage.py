@@ -13,7 +13,7 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeAccount,
     EnvelopeCategory,
 )
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.backend.domain.sharing import (
     ExpenseShare,
     Group,
@@ -71,7 +71,8 @@ def test_is_empty_before_the_first_save(repositories):
         ("categories", Category("c1", "Wohnen", color_slot=7)),
         ("assignments", Assignment("t1", "", True)),
         ("settings", Setting("key", "value")),
-        ("refunds", Refund("t2", "t1")),
+        ("refunds", RefundPart("t2", "t1", None)),
+        ("refunds", RefundPart("t2", "t1", Decimal("12.30"))),
         ("envelopes", Envelope("e1", "Haushalt; Essen", Decimal("320.50"))),
         ("envelope_categories", EnvelopeCategory("e1", "c1")),
         ("envelope_accounts", EnvelopeAccount("a1")),
@@ -86,6 +87,12 @@ def test_loads_what_was_saved(repositories, name, item):
     repository = getattr(repositories, name)
     repository.save([item, item])
     assert repository.load() == (item, item)
+
+
+def test_refunds_from_before_splitting_load_as_whole_refunds(tmp_path):
+    (tmp_path / "refunds.csv").write_text("refund_id;purchase_id\nt2;t1\n")
+    refunds = create_repositories(tmp_path).refunds.load()
+    assert refunds == (RefundPart("t2", "t1", None),)
 
 
 def test_save_replaces_all_items(repositories):

@@ -1,3 +1,4 @@
+from datetime import date
 from decimal import Decimal
 
 import pytest
@@ -6,9 +7,10 @@ from fakes import InMemoryRepository, transaction
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.domain.accounts import Account
+from finance_dashboard.backend.domain.analysis import Period, spending_by_category
 from finance_dashboard.backend.domain.categories import Assignment, Category
-from finance_dashboard.backend.domain.ledger import EntryKind
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.ledger import EntryKind, EntryPart
+from finance_dashboard.backend.domain.refunds import RefundPart
 
 
 @pytest.fixture
@@ -84,7 +86,7 @@ def test_unknown_category_is_unassigned_and_transfers_need_none(service):
 
 
 def test_refund_has_the_category_of_its_purchase(service, refunds):
-    refunds.save([Refund("income", "expense")])
+    refunds.save([RefundPart("income", "expense", None)])
     entries = {entry.transaction.id: entry for entry in service.entries()}
     refund = entries["income"]
     assert (refund.kind, refund.category_id) == (EntryKind.REFUND, "living")
@@ -93,12 +95,12 @@ def test_refund_has_the_category_of_its_purchase(service, refunds):
 
 
 def test_link_to_a_missing_purchase_is_ignored(service, refunds):
-    refunds.save([Refund("income", "deleted")])
+    refunds.save([RefundPart("income", "deleted", None)])
     assert kinds(service.entries())["income"] is EntryKind.INCOME
 
 
 def test_linked_transaction_is_no_transfer(service, refunds):
-    refunds.save([Refund("in", "expense")])
+    refunds.save([RefundPart("in", "expense", None)])
     assert kinds(service.entries())["out"] is EntryKind.EXPENSE
     service.set_transfer({"income"}, True)
     with pytest.raises(InvalidInputError):
@@ -108,6 +110,60 @@ def test_linked_transaction_is_no_transfer(service, refunds):
 
 
 def test_link_to_a_missing_transaction_does_not_block_transfers(service, refunds):
-    refunds.save([Refund("in", "deleted")])
+    refunds.save([RefundPart("in", "deleted", None)])
     assert kinds(service.entries())["in"] is EntryKind.TRANSFER
     service.set_transfer({"in"}, True)
+
+
+@pytest.fixture
+def health():
+    """Two purchases in different categories and accounts, refunded at once."""
+    return LedgerService(
+        InMemoryRepository(Account("giro", "Girokonto"), Account("card", "Karte")),
+        InMemoryRepository(
+            transaction("pharmacy", amount="-20.00", day=2),
+            transaction("doctor", account_id="card", amount="-30.00", day=3),
+            transaction("insurance", amount="40.00", day=20),
+        ),
+        InMemoryRepository(),
+        InMemoryRepository(Category("drugs", "Medikamente"), Category("dr", "Arzt")),
+        InMemoryRepository(
+            Assignment("pharmacy", "drugs", True), Assignment("doctor", "dr", True)
+        ),
+        InMemoryRepository(
+            RefundPart("insurance", "pharmacy", Decimal("15.00")),
+            RefundPart("insurance", "doctor", Decimal("25.00")),
+        ),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        InMemoryRepository(),
+    )
+
+
+def test_refund_of_several_purchases_counts_for_each(health):
+    refund = {e.transaction.id: e for e in health.entries()}["insurance"]
+    assert (refund.kind, refund.own_amount) == (EntryKind.REFUND, Decimal("40.00"))
+    assert refund.category_id is None
+    assert refund.category_ids == {"drugs", "dr"}
+    assert refund.parts == (
+        EntryPart("drugs", "giro", Decimal("15.00"), date(2025, 8, 2)),
+        EntryPart("dr", "card", Decimal("25.00"), date(2025, 8, 3)),
+    )
+    assert spending_by_category(health.entries(), Period(2025, 8)) == {
+        "drugs": Decimal("5.00"),
+        "dr": Decimal("5.00"),
+    }
+
+
+def test_account_filter_keeps_only_the_parts_of_its_purchases(health):
+    entries = {e.transaction.id: e for e in health.entries({"card"})}
+    assert set(entries) == {"doctor", "insurance"}
+    refund = entries["insurance"]
+    assert refund.own_amount == Decimal("25.00")
+    assert refund.parts == (
+        EntryPart("dr", "card", Decimal("25.00"), date(2025, 8, 3)),
+    )
+    assert (refund.category_id, refund.account_id) == ("dr", "card")
+    assert spending_by_category(entries.values(), Period(2025, 8)) == {
+        "dr": Decimal("5.00")
+    }

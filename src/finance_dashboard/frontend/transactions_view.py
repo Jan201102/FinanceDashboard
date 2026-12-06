@@ -46,7 +46,7 @@ class TransactionsView(View):
         self.count_label = label("", "muted")
         self.table = TransactionTable(categorization)
         self.actions_button = TransactionActions(
-            self.table, ledger, refunds, deductions, sharing
+            self.table, ledger, categories, refunds, deductions, sharing
         )
         self.content_card = self._create_content_card()
         self.empty_card = self._create_empty_card()

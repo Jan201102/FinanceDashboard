@@ -15,11 +15,12 @@ from finance_dashboard.backend.domain.deductions import (
 )
 from finance_dashboard.backend.domain.ledger import LedgerEntry, create_ledger
 from finance_dashboard.backend.domain.refunds import (
-    Refund,
-    purchases_by_refund,
-    valid_refunds,
+    RefundPart,
+    resolve_amounts,
+    valid_parts as valid_refund_parts,
 )
 from finance_dashboard.backend.domain.sharing import (
+    SELF,
     ExpenseShare,
     Repayment,
     own_amounts,
@@ -38,7 +39,8 @@ from finance_dashboard.backend.domain.transfers import (
 class Links:
     """Everything the user linked to transactions. It beats transfer detection."""
 
-    refunds: tuple[Refund, ...]
+    refunds: tuple[RefundPart, ...]
+    """With the amount of every part filled in."""
     shares: Mapping[str, Mapping[str, Decimal]]
     """Shares by purchase ID, then by person ID."""
     repayments: tuple[Repayment, ...]
@@ -55,20 +57,37 @@ class Links:
         }
         return refund_ids | set(self.shares) | repayment_ids | deduction_ids
 
-    def refund_parts(self) -> dict[str, dict[str, Decimal]]:
-        """Split the refunds of shared purchases by person, as sharing.refund_parts."""
+    def refund_parts(self) -> dict[tuple[str, str], dict[str, Decimal]]:
+        """Split the refunds of shared purchases by person, as sharing.refund_parts.
+
+        The keys are (refund ID, purchase ID).
+        """
         details = self.details
         parts = {}
         for purchase_id, people in self.shares.items():
             refunds = sorted(
-                (details[r.refund_id].booking_date, r.refund_id)
+                (details[r.refund_id].booking_date, r.refund_id, r.amount)
                 for r in self.refunds
                 if r.purchase_id == purchase_id
             )
             parts |= refund_parts(
-                people, [(id_, details[id_].amount) for _, id_ in refunds]
+                people,
+                [((id_, purchase_id), amount) for _, id_, amount in refunds],
             )
         return parts
+
+    def own_refund_parts(self) -> dict[str, list[tuple[str, Decimal]]]:
+        """Return the parts of each refund as (purchase ID, own amount), by refund ID.
+
+        Of a shared purchase, only the part of the user counts.
+        """
+        shared = self.refund_parts()
+        result: dict[str, list[tuple[str, Decimal]]] = {}
+        for part in self.refunds:
+            key = (part.refund_id, part.purchase_id)
+            amount = shared[key].get(SELF, Decimal(0)) if key in shared else part.amount
+            result.setdefault(part.refund_id, []).append((part.purchase_id, amount))
+        return result
 
 
 class LedgerService:
@@ -79,7 +98,7 @@ class LedgerService:
         transfer_corrections: Repository[TransferCorrection],
         categories: Repository[Category],
         assignments: Repository[Assignment],
-        refunds: Repository[Refund],
+        refunds: Repository[RefundPart],
         shares: Repository[ExpenseShare],
         repayments: Repository[Repayment],
         deductions: Repository[DeductionPart],
@@ -97,8 +116,9 @@ class LedgerService:
     def entries(self, account_ids: Collection[str] | None = None) -> list[LedgerEntry]:
         """Return the entries that count for the given accounts, or for all for None.
 
-        A refund counts for the account of its purchase and a deduction for that of
-        its incomes, wherever they were booked.
+        A refund counts for the accounts of its purchases, with only the parts of
+        those purchases, and a deduction for that of its incomes, wherever they were
+        booked.
         """
         # Transfers can only be detected with the transactions of all accounts.
         transactions = self._transactions.load()
@@ -114,8 +134,8 @@ class LedgerService:
             transactions,
             transfer_ids,
             categories=self._assigned_categories(),
-            purchases=purchases_by_refund(links.refunds),
-            own_amounts=own_amounts(links.shares, links.refund_parts()),
+            refunds=links.own_refund_parts(),
+            own_amounts=own_amounts(links.shares),
             repayment_ids={r.transaction_id for r in links.repayments},
             linked_ids=linked_ids,
             deduction_accounts=accounts_by_deduction(
@@ -123,11 +143,10 @@ class LedgerService:
             ),
             deducted_ids={part.income_id for part in links.deductions},
         )
-        return [
-            entry
-            for entry in ledger
-            if account_ids is None or entry.account_id in account_ids
-        ]
+        if account_ids is None:
+            return ledger
+        narrowed = (entry.narrowed(account_ids) for entry in ledger)
+        return [entry for entry in narrowed if entry is not None]
 
     def entry(self, transaction_id: str) -> LedgerEntry:
         """Return the entry of a transaction. Raise InvalidInputError if it is gone."""
@@ -156,8 +175,12 @@ class LedgerService:
 
     def _links(self, transactions: tuple[Transaction, ...]) -> Links:
         details = {transaction.id: transaction.details for transaction in transactions}
+        refunds = valid_refund_parts(self._refunds.load(), details)
+        refund_amounts = {
+            part.refund_id: details[part.refund_id].amount for part in refunds
+        }
         return Links(
-            refunds=tuple(valid_refunds(self._refunds.load(), details)),
+            refunds=tuple(resolve_amounts(refunds, refund_amounts)),
             shares=shares_by_transaction(
                 s for s in self._shares.load() if s.transaction_id in details
             ),

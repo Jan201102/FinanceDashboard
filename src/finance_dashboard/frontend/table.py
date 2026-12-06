@@ -1,4 +1,5 @@
-"""Read-only, sortable table that is described by columns."""
+"""Read-only, sortable table that is described by columns, optionally with a
+checkbox in front of each row."""
 
 from collections.abc import Callable, Hashable, Iterable
 from typing import Any
@@ -9,8 +10,9 @@ from PySide6.QtCore import (
     QItemSelectionModel,
     QModelIndex,
     Qt,
+    Signal,
 )
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeyEvent
 
 from finance_dashboard.frontend.design.tables import (
     AMOUNT_ALIGNMENT,
@@ -21,15 +23,49 @@ from finance_dashboard.frontend.design.theme import theme
 from finance_dashboard.frontend.presenters.columns import Column
 
 NO_PARENT = QModelIndex()
+CHECK_COLUMN_WIDTH = 44
 
 
 class RowTableModel[T](QAbstractTableModel):
-    def __init__(self, columns: tuple[Column[T], ...]) -> None:
+    """With row_id, column 0 shows a checkbox per row. The checks are kept by ID, so
+    that they survive sorting and new rows."""
+
+    checked_changed = Signal()
+
+    def __init__(
+        self,
+        columns: tuple[Column[T], ...],
+        row_id: Callable[[T], Hashable] | None = None,
+    ) -> None:
         super().__init__()
         self._columns = columns
+        self._row_id = row_id
+        self._offset = 0 if row_id is None else 1
+        self._checked: set[Hashable] = set()
         self._rows: list[T] = []
         self._sort_column = -1
         self._sort_order = Qt.SortOrder.AscendingOrder
+
+    def checked_ids(self) -> set[Hashable]:
+        """Return the IDs of the checked rows, also of those not shown now."""
+        return set(self._checked)
+
+    def set_checked(self, ids: Iterable[Hashable]) -> None:
+        self._checked = set(ids)
+        self._checks_changed()
+
+    def toggle(self, position: int) -> None:
+        assert self._row_id is not None
+        self._checked ^= {self._row_id(self._rows[position])}
+        self._checks_changed()
+
+    def _checks_changed(self) -> None:
+        if self._rows:
+            last = self.index(len(self._rows) - 1, 0)
+            self.dataChanged.emit(
+                self.index(0, 0), last, [Qt.ItemDataRole.CheckStateRole]
+            )
+        self.checked_changed.emit()
 
     def rows(self) -> list[T]:
         """Return the rows in the displayed order."""
@@ -45,11 +81,13 @@ class RowTableModel[T](QAbstractTableModel):
         return 0 if parent.isValid() else len(self._rows)
 
     def columnCount(self, parent: QModelIndex = NO_PARENT) -> int:
-        return 0 if parent.isValid() else len(self._columns)
+        return 0 if parent.isValid() else self._offset + len(self._columns)
 
     def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        column = self._columns[index.column()]
         row = self._rows[index.row()]
+        if index.column() < self._offset:
+            return self._check_data(row, role)
+        column = self._columns[index.column() - self._offset]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             return column.text(row)
         if role == Qt.ItemDataRole.DecorationRole and (mark := column.mark(row)):
@@ -60,17 +98,32 @@ class RowTableModel[T](QAbstractTableModel):
             return _alignment(column)
         return None
 
+    def _check_data(self, row: T, role: int) -> Any:
+        assert self._row_id is not None
+        is_checked = self._row_id(row) in self._checked
+        if role == Qt.ItemDataRole.CheckStateRole:
+            return Qt.CheckState.Checked if is_checked else Qt.CheckState.Unchecked
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            return "Gewählt" if is_checked else "Nicht gewählt"
+        return None
+
     def headerData(
         self,
         section: int,
         orientation: Qt.Orientation,
         role: int = Qt.ItemDataRole.DisplayRole,
     ) -> Any:
-        if orientation == Qt.Orientation.Horizontal:
-            if role == Qt.ItemDataRole.DisplayRole:
-                return self._columns[section].title
-            if role == Qt.ItemDataRole.TextAlignmentRole:
-                return _alignment(self._columns[section])
+        if orientation != Qt.Orientation.Horizontal:
+            return None
+        if section < self._offset:
+            if role == Qt.ItemDataRole.ToolTipRole:
+                return "Gewählte zuerst"
+            return None
+        column = self._columns[section - self._offset]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return column.title
+        if role == Qt.ItemDataRole.TextAlignmentRole:
+            return _alignment(column)
         return None
 
     def sort(
@@ -92,27 +145,65 @@ class RowTableModel[T](QAbstractTableModel):
         self.layoutChanged.emit()
 
     def _sort_rows(self) -> None:
-        if self._sort_column >= 0:
-            self._rows.sort(
-                key=self._columns[self._sort_column].key,
-                reverse=self._sort_order == Qt.SortOrder.DescendingOrder,
-            )
+        if self._sort_column < 0:
+            return
+        if self._sort_column < self._offset:
+            assert self._row_id is not None
+            row_id = self._row_id
+            key: Callable[[T], Any] = lambda row: row_id(row) not in self._checked
+        else:
+            key = self._columns[self._sort_column - self._offset].key
+        self._rows.sort(
+            key=key, reverse=self._sort_order == Qt.SortOrder.DescendingOrder
+        )
 
 
 class RowTable[T](DataTable):
-    """Keeps the selected and the current row if row_id identifies the rows."""
+    """Keeps the selected and the current row if row_id identifies the rows.
+
+    A checkable table shows a checkbox in front of each row, which needs row_id.
+    Clicking a row or pressing Space toggles it.
+    """
+
+    checked_changed = Signal()
 
     def __init__(
         self,
         columns: tuple[Column[T], ...],
         row_id: Callable[[T], Hashable] | None = None,
+        checkable: bool = False,
     ) -> None:
         super().__init__()
+        if checkable and row_id is None:
+            raise ValueError("A checkable table needs row_id.")
         self._row_id = row_id
-        self._model = RowTableModel(columns)
+        self._model = RowTableModel(columns, row_id if checkable else None)
         self.setModel(self._model)
-        for position, column in enumerate(columns):
-            self.setColumnWidth(position, column.width)
+        widths = [column.width for column in columns]
+        if checkable:
+            widths.insert(0, CHECK_COLUMN_WIDTH)
+            self.clicked.connect(lambda index: self._model.toggle(index.row()))
+            self._model.checked_changed.connect(self.checked_changed)
+        self._is_checkable = checkable
+        for position, width in enumerate(widths):
+            self.setColumnWidth(position, width)
+
+    def checked_ids(self) -> set[Hashable]:
+        return self._model.checked_ids()
+
+    def set_checked(self, ids: Iterable[Hashable]) -> None:
+        self._model.set_checked(ids)
+
+    def toggle(self, position: int) -> None:
+        """Toggle the check of the row at the displayed position."""
+        self._model.toggle(position)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        current = self.currentIndex()
+        if self._is_checkable and event.key() == Qt.Key.Key_Space and current.isValid():
+            self._model.toggle(current.row())
+            return
+        super().keyPressEvent(event)
 
     def rows(self) -> list[T]:
         return self._model.rows()
@@ -141,8 +232,11 @@ class RowTable[T](DataTable):
         rows = self._model.rowCount() * self.verticalHeader().defaultSectionSize()
         self.setFixedHeight(self.horizontalHeader().sizeHint().height() + rows + 2)
 
-    def enable_sorting(self, column: int, order: Qt.SortOrder) -> None:
-        """Let the user sort, starting with the given column."""
+    def enable_sorting(
+        self, column: int = -1, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder
+    ) -> None:
+        """Let the user sort, starting with the given column, or with the order of
+        the rows for -1."""
         self.horizontalHeader().setSortIndicator(column, order)
         self.setSortingEnabled(True)
 

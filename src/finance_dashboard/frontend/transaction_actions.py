@@ -7,6 +7,7 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog
 
+from finance_dashboard.backend.application.category_service import CategoryService
 from finance_dashboard.backend.application.deduction_service import DeductionService
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ledger_service import LedgerService
@@ -40,6 +41,7 @@ class TransactionActions(Button):
         self,
         table: TransactionTable,
         ledger: LedgerService,
+        categories: CategoryService,
         refunds: RefundService,
         deductions: DeductionService,
         sharing: SharingService,
@@ -47,6 +49,7 @@ class TransactionActions(Button):
         super().__init__("&Weitere Aktionen")
         self._table = table
         self._ledger = ledger
+        self._categories = categories
         self._refunds = refunds
         self._deductions = deductions
         self._sharing = sharing
@@ -147,11 +150,15 @@ class TransactionActions(Button):
 
     def _link_refund(self) -> None:
         (row,) = self._table.selected_rows()
-        candidates = self._load(partial(self._refunds.candidates, row.id))
-        if candidates is not None:
-            self._open(
-                RefundDialog(self._refunds, row.entry, candidates, self.window())
+        loaded = self._load(
+            lambda: (
+                self._refunds.candidates(row.id),
+                self._categories.categories(),
+                self._refunds.parts_of(row.id),
             )
+        )
+        if loaded is not None:
+            self._open(RefundDialog(self._refunds, row.entry, *loaded, self.window()))
 
     def _unlink_refunds(self) -> None:
         self._for_each(self._ids_of(EntryKind.REFUND), self._refunds.unlink)
@@ -161,15 +168,13 @@ class TransactionActions(Button):
         loaded = self._load(
             lambda: (
                 self._deductions.candidates(row.id),
+                self._categories.categories(),
                 self._deductions.parts_of(row.id),
             )
         )
         if loaded is not None:
-            candidates, parts = loaded
             self._open(
-                DeductionDialog(
-                    self._deductions, row.entry, candidates, parts, self.window()
-                )
+                DeductionDialog(self._deductions, row.entry, *loaded, self.window())
             )
 
     def _unlink_deductions(self) -> None:

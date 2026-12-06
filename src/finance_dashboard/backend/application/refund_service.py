@@ -1,5 +1,6 @@
-"""Links between refunds and purchases (ANA-5)."""
+"""Links between refunds and the purchases they give back (ANA-5)."""
 
+from collections.abc import Mapping
 from decimal import Decimal
 
 from finance_dashboard.backend.application.errors import InvalidInputError
@@ -11,7 +12,7 @@ from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.domain.refunds import (
     LinkProblem,
     PurchaseCandidate,
-    Refund,
+    RefundPart,
     find_candidates,
     link_problem,
     refund_problem,
@@ -28,16 +29,21 @@ PROBLEM_TEXTS = {
         "Diese Einnahme verringert ein Abzug. Löse zuerst den Abzug, wenn sie eine "
         "Erstattung ist."
     ),
-    LinkProblem.PURCHASE_IS_NO_EXPENSE: "Wähle eine Ausgabe, die keine Umbuchung ist.",
-    LinkProblem.PURCHASE_IS_LATER: "Der Kauf muss vor der Erstattung liegen.",
-    LinkProblem.TOO_HIGH: (
-        "Die Erstattungen wären höher als der Kauf. Wähle einen anderen Kauf."
+    LinkProblem.NO_PURCHASE: "Wähle mindestens einen Kauf.",
+    LinkProblem.PURCHASE_IS_NO_EXPENSE: "Wähle nur Ausgaben, die keine Umbuchung sind.",
+    LinkProblem.PURCHASE_IS_LATER: "Die Käufe müssen vor der Erstattung liegen.",
+    LinkProblem.INVALID_AMOUNT: (
+        "Gib für jeden gewählten Kauf einen Betrag über 0 in ganzen Cent an."
     ),
+    LinkProblem.TOO_HIGH: (
+        "Ein Teil ist höher als das, was von seinem Kauf noch offen ist."
+    ),
+    LinkProblem.WRONG_SUM: "Die Teile müssen zusammen die ganze Erstattung ergeben.",
 }
 
 
 class RefundService:
-    def __init__(self, ledger: LedgerService, refunds: Repository[Refund]) -> None:
+    def __init__(self, ledger: LedgerService, refunds: Repository[RefundPart]) -> None:
         self._ledger = ledger
         self._refunds = refunds
 
@@ -52,22 +58,36 @@ class RefundService:
         refund = find_entry(entries, refund_id)
         if problem := refund_problem(refund):
             raise InvalidInputError(PROBLEM_TEXTS[problem])
-        return find_candidates(refund, entries, self._refunds.load(), include_older)
+        return find_candidates(
+            refund, entries, self._ledger.links().refunds, include_older
+        )
 
-    def link(self, refund_id: str, purchase_id: str) -> None:
-        """Link a refund to its purchase. An existing link of the refund is replaced."""
+    def parts_of(self, refund_id: str) -> list[RefundPart]:
+        """Return the parts of the refund, without those of deleted purchases."""
+        parts = self._ledger.links().refunds
+        return [part for part in parts if part.refund_id == refund_id]
+
+    def link(self, refund_id: str, amounts: Mapping[str, Decimal]) -> None:
+        """Split the refund between the purchases, by amount per purchase ID.
+
+        Existing parts of the refund are replaced.
+        """
         entries = self._ledger.entries()
-        refunds = self._refunds.load()
-        remaining = remaining_amounts(entries, refunds, refund_id)
         problem = link_problem(
             find_entry(entries, refund_id),
-            find_entry(entries, purchase_id),
-            remaining.get(purchase_id, Decimal(0)),
+            [(find_entry(entries, id_), amount) for id_, amount in amounts.items()],
+            remaining_amounts(entries, self._ledger.links().refunds, refund_id),
         )
         if problem is not None:
             raise InvalidInputError(PROBLEM_TEXTS[problem])
-        others = [r for r in refunds if r.refund_id != refund_id]
-        self._refunds.save([*others, Refund(refund_id, purchase_id)])
+        others = [part for part in self._refunds.load() if part.refund_id != refund_id]
+        new = [
+            RefundPart(refund_id, purchase_id, amount)
+            for purchase_id, amount in amounts.items()
+        ]
+        self._refunds.save([*others, *new])
 
     def unlink(self, refund_id: str) -> None:
-        self._refunds.save(r for r in self._refunds.load() if r.refund_id != refund_id)
+        self._refunds.save(
+            part for part in self._refunds.load() if part.refund_id != refund_id
+        )

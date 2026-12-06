@@ -1,24 +1,30 @@
-"""Refunds that the user linked to the original purchase (ANA-5)."""
+"""Refunds that the user linked to one or more purchases (ANA-5)."""
 
-from collections.abc import Collection, Iterable, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from enum import Enum, auto
 from datetime import timedelta
 from decimal import Decimal
 
 from finance_dashboard.backend.domain.accounts import normalize_iban
 from finance_dashboard.backend.domain.ledger import EntryKind, LedgerEntry
+from finance_dashboard.backend.domain.sharing import CENT
 
 # Purchases older than this are listed only on request.
 SUGGESTION_PERIOD = timedelta(days=365)
 
 
 @dataclass(frozen=True)
-class Refund:
-    """An incoming payment that gives back part or all of a purchase."""
+class RefundPart:
+    """The part of an incoming payment that gives back part or all of one purchase.
+
+    The amount is positive. It is None only in files from before refunds could be
+    split, where it means the whole refund; resolve_amounts fills it in.
+    """
 
     refund_id: str
     purchase_id: str
+    amount: Decimal | None
 
     @property
     def transaction_ids(self) -> tuple[str, ...]:
@@ -26,14 +32,17 @@ class Refund:
 
 
 class LinkProblem(Enum):
-    """Why a payment cannot be linked to a purchase as its refund."""
+    """Why a payment cannot be linked to the chosen purchases as their refund."""
 
     REFUND_IS_TRANSFER = auto()
     REFUND_IS_NO_INCOME = auto()
     REFUND_HAS_DEDUCTIONS = auto()
+    NO_PURCHASE = auto()
     PURCHASE_IS_NO_EXPENSE = auto()
     PURCHASE_IS_LATER = auto()
+    INVALID_AMOUNT = auto()
     TOO_HIGH = auto()
+    WRONG_SUM = auto()
 
 
 @dataclass(frozen=True)
@@ -44,17 +53,37 @@ class PurchaseCandidate:
     remaining: Decimal
 
 
+def resolve_amounts(
+    parts: Iterable[RefundPart], amounts: Mapping[str, Decimal]
+) -> list[RefundPart]:
+    """Give parts from old files the full amount of their refund, by transaction ID."""
+    return [
+        (
+            part
+            if part.amount is not None
+            else replace(part, amount=amounts[part.refund_id])
+        )
+        for part in parts
+    ]
+
+
 def remaining_amounts(
-    entries: Iterable[LedgerEntry], refunds: Iterable[Refund], except_refund_id: str
+    entries: Iterable[LedgerEntry],
+    parts: Iterable[RefundPart],
+    except_refund_id: str,
 ) -> dict[str, Decimal]:
-    """Return the amount of each purchase that the other refunds leave open."""
-    amounts = {
-        entry.transaction.id: entry.transaction.details.amount for entry in entries
+    """Return the amount of each purchase that the other refunds leave open.
+
+    The parts must have resolved amounts.
+    """
+    remaining = {
+        entry.transaction.id: -entry.transaction.details.amount
+        for entry in entries
+        if entry.transaction.details.amount < 0
     }
-    remaining = {id_: -amount for id_, amount in amounts.items() if amount < 0}
-    for refund in refunds:
-        if refund.refund_id != except_refund_id and refund.purchase_id in remaining:
-            remaining[refund.purchase_id] -= amounts.get(refund.refund_id, Decimal(0))
+    for part in parts:
+        if part.refund_id != except_refund_id and part.purchase_id in remaining:
+            remaining[part.purchase_id] -= part.amount or Decimal(0)
     return remaining
 
 
@@ -75,47 +104,72 @@ def refund_problem(refund: LedgerEntry) -> LinkProblem | None:
     return None
 
 
-def link_problem(
-    refund: LedgerEntry, purchase: LedgerEntry, remaining: Decimal
-) -> LinkProblem | None:
-    """Return why the refund cannot belong to the purchase, or None if it can."""
-    refund_details = refund.transaction.details
-    if problem := refund_problem(refund):
-        return problem
+def purchase_problem(refund: LedgerEntry, purchase: LedgerEntry) -> LinkProblem | None:
+    """Return why the refund cannot give back part of the purchase, or None if it can."""
     if purchase.kind is not EntryKind.EXPENSE:
         return LinkProblem.PURCHASE_IS_NO_EXPENSE
-    if purchase.transaction.details.booking_date > refund_details.booking_date:
+    booking_date = purchase.transaction.details.booking_date
+    if booking_date > refund.transaction.details.booking_date:
         return LinkProblem.PURCHASE_IS_LATER
-    if refund_details.amount > remaining:
+    return None
+
+
+def link_problem(
+    refund: LedgerEntry,
+    parts: Sequence[tuple[LedgerEntry, Decimal]],
+    remaining: Mapping[str, Decimal],
+) -> LinkProblem | None:
+    """Return why the refund cannot be split between the purchases as given.
+
+    The parts are (purchase, amount). Remaining is as remaining_amounts returns it.
+    The purchases can differ in category and account: each part counts for its own.
+    """
+    if problem := refund_problem(refund):
+        return problem
+    if not parts:
+        return LinkProblem.NO_PURCHASE
+    for purchase, _ in parts:
+        if problem := purchase_problem(refund, purchase):
+            return problem
+    amounts = [amount for _, amount in parts]
+    if any(amount <= 0 or amount != amount.quantize(CENT) for amount in amounts):
+        return LinkProblem.INVALID_AMOUNT
+    if any(
+        amount > remaining.get(purchase.transaction.id, Decimal(0))
+        for purchase, amount in parts
+    ):
         return LinkProblem.TOO_HIGH
+    if sum(amounts, Decimal(0)) != refund.transaction.details.amount:
+        return LinkProblem.WRONG_SUM
     return None
 
 
 def find_candidates(
     refund: LedgerEntry,
     entries: Sequence[LedgerEntry],
-    refunds: Iterable[Refund],
+    parts: Iterable[RefundPart],
     include_older: bool = False,
 ) -> list[PurchaseCandidate]:
     """Return the purchases that the refund can belong to, the most likely first.
 
-    Purchases from before the suggestion period are left out unless requested.
+    Purchases from before the suggestion period are left out unless requested, and
+    so are those that are refunded completely already.
 
     A purchase with exactly the refunded amount open comes first, then those from the
     same counterparty, then those close in time.
     """
     details = refund.transaction.details
-    remaining = remaining_amounts(entries, refunds, refund.transaction.id)
+    remaining = remaining_amounts(entries, parts, refund.transaction.id)
     candidates = [
         PurchaseCandidate(entry, remaining[entry.transaction.id])
         for entry in entries
-        if entry.transaction.id in remaining
+        if remaining.get(entry.transaction.id, Decimal(0)) > 0
+        and purchase_problem(refund, entry) is None
         and (
             include_older
             or entry.transaction.details.booking_date
             >= details.booking_date - SUGGESTION_PERIOD
         )
-        and link_problem(refund, entry, remaining[entry.transaction.id]) is None
     ]
     return sorted(
         candidates,
@@ -127,22 +181,18 @@ def find_candidates(
     )
 
 
-def valid_refunds(
-    refunds: Iterable[Refund], transaction_ids: Collection[str]
-) -> list[Refund]:
-    """Return the links whose refund and purchase both exist.
+def valid_parts(
+    parts: Iterable[RefundPart], transaction_ids: Collection[str]
+) -> list[RefundPart]:
+    """Return the parts whose refund and purchase both exist.
 
     Others can remain after restoring an older backup. They are ignored everywhere.
     """
     return [
-        refund
-        for refund in refunds
-        if refund.refund_id in transaction_ids and refund.purchase_id in transaction_ids
+        part
+        for part in parts
+        if part.refund_id in transaction_ids and part.purchase_id in transaction_ids
     ]
-
-
-def purchases_by_refund(refunds: Iterable[Refund]) -> dict[str, str]:
-    return {refund.refund_id: refund.purchase_id for refund in refunds}
 
 
 def same_counterparty(first: LedgerEntry, second: LedgerEntry) -> bool:

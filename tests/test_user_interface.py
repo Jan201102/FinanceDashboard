@@ -31,11 +31,13 @@ from finance_dashboard.frontend.import_dialog import ImportDialog
 from finance_dashboard.frontend.main_window import MainWindow
 from finance_dashboard.frontend.name_dialog import NameDialog
 from finance_dashboard.frontend.presenters.analysis import Share
+from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.envelopes import category_options
 from finance_dashboard.frontend.presenters.formatting import parse_amount
 from finance_dashboard.frontend.refund_dialog import RefundDialog
 from finance_dashboard.frontend.repayment_dialog import RepaymentDialog
 from finance_dashboard.frontend.share_dialog import ShareDialog
+from finance_dashboard.frontend.table import RowTable
 
 # A modal dialog would block a test forever, so the tests replace exec.
 
@@ -573,6 +575,63 @@ def test_links_and_unlinks_a_refund(window, monkeypatch, purchase_and_refund):
     assert view.table.selected_rows()[0].entry.kind is EntryKind.INCOME
 
 
+def test_splits_a_refund_between_two_purchases(
+    window, services, monkeypatch, purchase_and_refund
+):
+    def exec_dialog(dialog):
+        # The most likely purchase is chosen and gets the whole refund.
+        assert [edit.text() for edit in dialog._amount_edits.values()] == ["25,00"]
+        other = next(
+            position
+            for position, candidate in enumerate(dialog.table.rows())
+            if candidate.entry.transaction.id not in dialog._amount_edits
+        )
+        assert sorted(row_.category_name for row_ in dialog.table.rows()) == [
+            "Konsum",
+            "Wohnen",
+        ]
+        # Clicking anywhere in the row checks it.
+        dialog.table.clicked.emit(dialog.table.model().index(other, 2))
+        edits = list(dialog._amount_edits.values())
+        # Nothing of the refund is left for the second purchase.
+        assert sorted(edit.text() for edit in edits) == ["", "25,00"]
+        # Sorting keeps the checks and the order of the amounts.
+        checked = dialog.table.checked_ids()
+        dialog.table.sortByColumn(5, Qt.SortOrder.DescendingOrder)
+        dialog.table.sortByColumn(5, Qt.SortOrder.AscendingOrder)
+        assert dialog.table.checked_ids() == checked
+        assert list(dialog._amount_edits.values()) == edits
+        edits[0].setText("10,00")
+        edits[1].setText("20,00")
+        assert "zu viel" in dialog.sum_label.text()
+        dialog.accept()
+        assert dialog.result() == 0
+        edits[1].setText("15,00")
+        assert "ganze Betrag" in dialog.sum_label.text()
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(RefundDialog, "exec", exec_dialog)
+    view = window.transactions_view
+    view.table.selectRow(0)
+    view.actions_button.link_refund_action.trigger()
+    (refund,) = view.table.selected_rows()
+    assert (refund.entry.kind, refund.category_name) == (
+        EntryKind.REFUND,
+        "Mehrere Kategorien",
+    )
+    assert len(services.refunds.parts_of(refund.id)) == 2
+
+    def reopen(dialog):
+        # Linked parts are chosen again with their amounts.
+        texts = sorted(edit.text() for edit in dialog._amount_edits.values())
+        assert texts == ["10,00", "15,00"]
+        return 0
+
+    monkeypatch.setattr(RefundDialog, "exec", reopen)
+    view.actions_button.link_refund_action.trigger()
+
+
 def test_links_and_unlinks_a_deduction(window, services, import_file, monkeypatch):
     services.accounts.create("Girokonto")
     rows = [
@@ -585,8 +644,9 @@ def test_links_and_unlinks_a_deduction(window, services, import_file, monkeypatc
 
     def exec_dialog(dialog):
         assert not dialog.action_button.isEnabled()
-        dialog.table.selectRow(0)
-        dialog.table.selectRow(1)
+        dialog.table.setCurrentIndex(dialog.table.model().index(0, 1))
+        QTest.keyClick(dialog.table, Qt.Key.Key_Space)
+        dialog.table.toggle(1)
         # The first chosen income gets the whole deduction, the second nothing.
         edits = list(dialog._amount_edits.values())
         assert [edit.text() for edit in edits] == ["20,00", ""]
@@ -620,7 +680,7 @@ def test_linked_transactions_cannot_be_marked_as_transfer(
 ):
     refund = purchase_and_refund[Decimal("25.00")].transaction.id
     purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
-    services.refunds.link(refund, purchase)
+    services.refunds.link(refund, {purchase: Decimal("25.00")})
     window.accounts_view.data_changed.emit()
     view = window.transactions_view
     view.table.selectRow(0)
@@ -637,7 +697,7 @@ def test_the_backend_explains_why_a_linked_transaction_is_no_transfer(
 ):
     refund = purchase_and_refund[Decimal("25.00")].transaction.id
     purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
-    services.refunds.link(refund, purchase)
+    services.refunds.link(refund, {purchase: Decimal("25.00")})
     with pytest.raises(InvalidInputError, match="Erstattung"):
         services.ledger.set_transfer({purchase}, True)
 
@@ -658,13 +718,25 @@ def test_analysis_shows_the_month_of_the_latest_transaction(
     assert view.period_switcher._text.text() == "2025"
 
 
-def test_category_with_more_refunds_is_listed_beside_the_chart(
-    window, services, purchase_and_refund
-):
+def refund_completely(window, services, import_file, purchase_and_refund):
+    """Refund a new purchase in August completely, which leaves Konsum at zero."""
+    import_file(HEADER + row("05.08.2025", amount="-25,00")).accept()
+    purchase = next(
+        e.transaction.id
+        for e in services.ledger.entries()
+        if e.transaction.details.amount == Decimal("-25.00")
+    )
+    konsum = next(c.id for c in services.categories.categories() if c.name == "Konsum")
+    services.categorization.set_category({purchase}, konsum)
     refund = purchase_and_refund[Decimal("25.00")].transaction.id
-    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
-    services.refunds.link(refund, purchase)
+    services.refunds.link(refund, {purchase: Decimal("25.00")})
     window.accounts_view.data_changed.emit()
+
+
+def test_category_without_spending_is_listed_beside_the_chart(
+    window, services, import_file, purchase_and_refund
+):
+    refund_completely(window, services, import_file, purchase_and_refund)
     view = window.analysis_view
     window.show_view(view)
     assert [share.name for share in view.not_drawn_table.rows()] == ["Konsum"]
@@ -737,11 +809,10 @@ def test_switching_back_from_the_year_keeps_the_month(window, purchase_and_refun
     assert view.period == Period(2025, 8)
 
 
-def test_category_beside_the_chart_can_be_opened(window, services, purchase_and_refund):
-    refund = purchase_and_refund[Decimal("25.00")].transaction.id
-    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
-    services.refunds.link(refund, purchase)
-    window.accounts_view.data_changed.emit()
+def test_category_beside_the_chart_can_be_opened(
+    window, services, import_file, purchase_and_refund
+):
+    refund_completely(window, services, import_file, purchase_and_refund)
     view = window.analysis_view
     window.show_view(view)
     view.not_drawn_table.selectRow(0)
@@ -763,7 +834,7 @@ def test_mixed_selection_with_a_refund_can_be_marked(
 ):
     refund = purchase_and_refund[Decimal("25.00")].transaction.id
     purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
-    services.refunds.link(refund, purchase)
+    services.refunds.link(refund, {purchase: Decimal("25.00")})
     window.accounts_view.data_changed.emit()
     view = window.transactions_view
     view.table.selectAll()
@@ -1157,3 +1228,19 @@ def test_manages_groups_and_people(window, services, monkeypatch):
     assert view.debt_table.rows() == []
     view.delete_group_button.click()
     assert view.group_list.count() == 1
+
+
+def test_checks_of_a_table_survive_new_rows_and_sorting(qapp):
+    columns = (Column("Name", lambda name: name, 100),)
+    table = RowTable(columns, row_id=lambda name: name, checkable=True)
+    table.set_rows(["b", "a", "c"])
+    table.toggle(1)
+    table.set_rows(["c", "a"])
+    table.enable_sorting()
+    assert table.rows() == ["c", "a"]
+    table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+    assert table.rows() == ["a", "c"]
+    assert table.checked_ids() == {"a"}
+    assert table.model().index(0, 0).data(Qt.ItemDataRole.CheckStateRole) == (
+        Qt.CheckState.Checked
+    )

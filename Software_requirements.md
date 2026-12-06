@@ -59,7 +59,7 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 - **ANA-2** The user can select a month or a year to analyze and switch to the previous or next one. This is how changes over time are shown in the first version.
 - **ANA-3** A pie chart shows own spending per category for the selected period, including unassigned spending. It shows main categories; clicking one shows its subcategories.
 - **ANA-4** Only own spending counts. Repayments from other people are not income.
-- **ANA-5** The user can link an incoming payment to a purchase as a refund. It reduces the spending of the purchase's category in the month the refund is booked, and counts for the account of the purchase. The refunds of a purchase cannot exceed its amount. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
+- **ANA-5** The user can link an incoming payment to one or more purchases as a refund and enter the part of each. Each part reduces the spending of its purchase's category in the month of that purchase, even if the refund is booked later, and counts for the account of that purchase. The parts add up to the refund, and the refunds of a purchase cannot exceed its amount. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
 - **ANA-6** Further chart types can be added in code without changing existing ones.
 - **ANA-7** The analysis shows the own income of the selected period as one total beside the spending total, so the user can compare them. Transfers, repayments and refunds are not income.
 
@@ -111,5 +111,3 @@ The data model must support own shares from the start, because analyses and enve
 - i a group i people pay for me, this will not be in my payments, but i will still have to pay my share. so the app should allow me to add a transaction that is not in my bank data, best would be to add it directly in the group, and it should be marked with a seperate tag like "virtual spending", we need to think about how this will affect my envelopes etc.
 
 - allow basic group analysis like total group spending, and personal share of the group spending.
-
-- ein refund für mehrere ausgaben -> z.b. kranken verishcerung

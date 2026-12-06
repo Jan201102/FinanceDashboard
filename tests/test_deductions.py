@@ -17,7 +17,7 @@ from finance_dashboard.backend.domain.analysis import (
 )
 from finance_dashboard.backend.domain.deductions import DeductionPart, valid_parts
 from finance_dashboard.backend.domain.ledger import EntryKind
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.backend.domain.transfers import TransferCorrection
 
 AUGUST = Period(2025, 8)
@@ -30,7 +30,7 @@ def from_employer(item):
 class Setup:
     def __init__(self):
         self.deductions = InMemoryRepository()
-        self.refunds = InMemoryRepository(Refund("refund-in", "shoes"))
+        self.refunds = InMemoryRepository(RefundPart("refund-in", "shoes", None))
         transactions = InMemoryRepository(
             from_employer(transaction("salary", amount="1000.00", day=1)),
             transaction("shoes", amount="-5.00", day=2),
@@ -183,7 +183,9 @@ def test_candidates_explain_why_a_payment_is_no_deduction(setup):
 def test_deducted_income_cannot_be_refund_or_repayment(setup):
     setup.service.link("forward", amounts(cash1="20"))
     with pytest.raises(InvalidInputError, match="Abzug"):
-        RefundService(setup.ledger, setup.refunds).link("cash1", "shoes")
+        RefundService(setup.ledger, setup.refunds).link(
+            "cash1", {"shoes": Decimal("20.00")}
+        )
     sharing = SharingService(
         setup.ledger,
         InMemoryRepository(),

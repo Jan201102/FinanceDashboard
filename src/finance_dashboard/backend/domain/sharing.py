@@ -99,14 +99,14 @@ def allocate[K](amount: Decimal, weights: Mapping[K, Decimal]) -> dict[K, Decima
     return {key: cents[key] * CENT for key in keys}
 
 
-def refund_parts(
-    shares: Mapping[str, Decimal], refunds: Sequence[tuple[str, Decimal]]
-) -> dict[str, dict[str, Decimal]]:
+def refund_parts[K](
+    shares: Mapping[str, Decimal], refunds: Sequence[tuple[K, Decimal]]
+) -> dict[K, dict[str, Decimal]]:
     """Split the refunds of a shared purchase between the people who share it.
 
-    The refunds are (refund ID, amount) in the order they were booked. Each one is
-    split in proportion to what is left of each share, so that a full refund leaves
-    exactly nothing. Returns the parts by person ID for each refund ID.
+    The refunds are (key, amount) in the order they were booked. Each one is split in
+    proportion to what is left of each share, so that a full refund leaves exactly
+    nothing. Returns the parts by person ID for each key.
     """
     remaining = dict(shares)
     parts = {}
@@ -127,22 +127,12 @@ def shares_by_transaction(
     return dict(result)
 
 
-def own_amounts(
-    shares: Mapping[str, Mapping[str, Decimal]],
-    refunds: Mapping[str, dict[str, Decimal]],
-) -> dict[str, Decimal]:
-    """Return the signed own amount of shared purchases and of their refunds.
-
-    The shares are by purchase ID, the refund parts by refund ID as refund_parts
-    returns them.
-    """
-    amounts = {
+def own_amounts(shares: Mapping[str, Mapping[str, Decimal]]) -> dict[str, Decimal]:
+    """Return the signed own amount of shared purchases, by purchase ID."""
+    return {
         purchase_id: -people.get(SELF, Decimal(0))
         for purchase_id, people in shares.items()
     }
-    for refund_id, parts in refunds.items():
-        amounts[refund_id] = parts.get(SELF, Decimal(0))
-    return amounts
 
 
 def total_by_person(parts: Iterable[Mapping[str, Decimal]]) -> dict[str, Decimal]:

@@ -17,6 +17,7 @@ from finance_dashboard.backend.domain.analysis import MainSpending, PartSpending
 from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.envelopes import Envelope, EnvelopeStatus
 from finance_dashboard.backend.domain.ledger import EntryKind, create_ledger
+from finance_dashboard.backend.domain.refunds import PurchaseCandidate
 from finance_dashboard.backend.domain.sharing import Debt, Person
 from finance_dashboard.backend.domain.statements import Balance, Statement
 from finance_dashboard.frontend.design.formatting import format_amount
@@ -47,6 +48,7 @@ from finance_dashboard.frontend.presenters.formatting import (
     parse_amount,
 )
 from finance_dashboard.frontend.presenters.imports import PreviewResult, load_preview
+from finance_dashboard.frontend.presenters.refunds import create_candidate_rows
 from finance_dashboard.frontend.presenters.sharing import debt_summary, share_sum_text
 from finance_dashboard.frontend.presenters.transactions import (
     KIND_NAMES,
@@ -223,13 +225,28 @@ def test_refund_of_an_unassigned_purchase_shows_as_unassigned():
         [transaction("buy"), transaction("back", amount="5.00")],
         set(),
         {},
-        {"back": "buy"},
+        {"back": [("buy", Decimal("5.00"))]},
     )
     rows = create_rows(entries, [], [])
     assert [(r.category_name, r.mark) for r in rows] == [
         ("Nicht zugeordnet", CategoryMark(None)),
         ("Nicht zugeordnet", CategoryMark(None)),
     ]
+
+
+def test_refund_of_purchases_in_several_categories_says_so():
+    entries = create_ledger(
+        [
+            transaction("pharmacy", amount="-20.00"),
+            transaction("doctor", amount="-30.00"),
+            transaction("insurance", amount="50.00"),
+        ],
+        set(),
+        {"pharmacy": "rent", "doctor": "home"},
+        {"insurance": [("pharmacy", Decimal("20.00")), ("doctor", Decimal("30.00"))]},
+    )
+    rows = create_rows(entries, [], [HOME, RENT])
+    assert (rows[2].category_name, rows[2].mark) == ("Mehrere Kategorien", None)
 
 
 def test_envelope_options_show_categories_of_other_envelopes():
@@ -267,7 +284,7 @@ def test_transaction_list_shows_a_refund_where_it_was_booked():
         [transaction("buy", "card"), transaction("back", "giro", amount="5.00")],
         set(),
         {},
-        {"back": "buy"},
+        {"back": [("buy", Decimal("5.00"))]},
     )
     assert [e.transaction.id for e in booked_in(entries, {"giro"})] == ["back"]
     assert [e.account_id for e in entries] == ["card", "card"]
@@ -333,3 +350,18 @@ def test_debts_and_overpayments_do_not_cancel_out():
     )
     assert "schulden sie dir" in summary
     assert "zu viel" in summary
+
+
+def test_candidates_show_the_category_of_their_purchase():
+    entries = create_ledger(
+        [transaction("rent", amount="-800.00"), transaction("open", amount="-5.00")],
+        set(),
+        {"rent": "rent"},
+        {},
+    )
+    candidates = [PurchaseCandidate(entry, Decimal(1)) for entry in entries]
+    rows = create_candidate_rows(candidates, [HOME, RENT])
+    assert [(r.id, r.category_name) for r in rows] == [
+        ("rent", "Wohnen › Miete"),
+        ("open", "Nicht zugeordnet"),
+    ]

@@ -20,7 +20,7 @@ from finance_dashboard.backend.adapters.storage.codecs import (
     ExpenseShareCodec,
     GroupCodec,
     PersonCodec,
-    RefundCodec,
+    RefundPartCodec,
     RepaymentCodec,
     SettingCodec,
     TransactionCodec,
@@ -50,7 +50,7 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeAccount,
     EnvelopeCategory,
 )
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.backend.domain.sharing import (
     ExpenseShare,
     Group,
@@ -72,7 +72,7 @@ class Repositories:
     categories: Repository[Category]
     assignments: Repository[Assignment]
     settings: Repository[Setting]
-    refunds: Repository[Refund]
+    refunds: Repository[RefundPart]
     envelopes: Repository[Envelope]
     envelope_categories: Repository[EnvelopeCategory]
     envelope_accounts: Repository[EnvelopeAccount]
@@ -102,7 +102,7 @@ def create_repositories(directory: Path) -> Repositories:
         categories=CsvRepository(directory / "categories.csv", CategoryCodec()),
         assignments=CsvRepository(directory / "assignments.csv", AssignmentCodec()),
         settings=CsvRepository(directory / "settings.csv", SettingCodec()),
-        refunds=CsvRepository(directory / "refunds.csv", RefundCodec()),
+        refunds=CsvRepository(directory / "refunds.csv", RefundPartCodec()),
         envelopes=CsvRepository(directory / "envelopes.csv", EnvelopeCodec()),
         envelope_categories=CsvRepository(
             directory / "envelope_categories.csv", EnvelopeCategoryCodec()

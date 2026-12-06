@@ -65,13 +65,17 @@ class MainSpending:
 def spending_by_category(
     entries: Iterable[LedgerEntry], period: Period
 ) -> dict[str | None, Decimal]:
-    """Return the own spending per category ID, with None for unassigned."""
+    """Return the own spending per category ID, with None for unassigned.
+
+    A refund reduces the category of each of its purchases by its part, in the
+    month of that purchase (ANA-5).
+    """
     spending: defaultdict[str | None, Decimal] = defaultdict(Decimal)
     for entry in entries:
-        if entry.kind in SPENDING_KINDS and period.contains(
-            entry.transaction.details.booking_date
-        ):
-            spending[entry.category_id] -= entry.own_amount
+        if entry.kind in SPENDING_KINDS:
+            for part in entry.parts:
+                if period.contains(part.booking_date):
+                    spending[part.category_id] -= part.own_amount
     return dict(spending)
 
 

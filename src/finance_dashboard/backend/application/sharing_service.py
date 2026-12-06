@@ -209,7 +209,9 @@ class SharingService:
         purchase_ids = {share.transaction_id for share in shares}
         parts = links.refund_parts()
         refunded = total_by_person(
-            parts[r.refund_id] for r in links.refunds if r.purchase_id in purchase_ids
+            parts[(r.refund_id, r.purchase_id)]
+            for r in links.refunds
+            if r.purchase_id in purchase_ids
         )
         repaid = total_by_person(
             {r.person_id: links.details[r.transaction_id].amount}

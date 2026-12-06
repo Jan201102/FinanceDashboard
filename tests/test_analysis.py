@@ -13,7 +13,7 @@ from finance_dashboard.backend.domain.analysis import (
     Period,
 )
 from finance_dashboard.backend.domain.categories import Assignment, Category
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.refunds import RefundPart
 
 HOME = Category("home", "Wohnen", color_slot=0)
 RENT = Category("rent", "Miete", "home")
@@ -70,7 +70,7 @@ def service():
         )
     )
     refunds = InMemoryRepository(
-        Refund("shoes-back", "shoes"), Refund("tv-back", "old-tv")
+        RefundPart("shoes-back", "shoes", None), RefundPart("tv-back", "old-tv", None)
     )
     categories = InMemoryRepository(HOME, RENT, FUN, INCOME)
     accounts = InMemoryRepository(Account("giro", "Giro"), Account("card", "Karte"))
@@ -98,9 +98,16 @@ def test_spending_per_main_category_with_refunds(service):
                 PartSpending(RENT, Decimal("800.00")),
             ),
         ),
-        # The refund of a purchase from July lowers the spending in August.
-        MainSpending(FUN, Decimal("-100.00"), (PartSpending(FUN, Decimal("-100.00")),)),
+        # The shoes were refunded completely in the same month.
+        MainSpending(FUN, Decimal("0.00"), (PartSpending(FUN, Decimal("0.00")),)),
         MainSpending(None, Decimal("12.50"), ()),
+    ]
+
+
+def test_refund_lowers_the_month_of_its_purchase(service):
+    # The TV from July was partly refunded in August.
+    assert service.spending(Period(2025, 7), {"giro"}) == [
+        MainSpending(FUN, Decimal("200.00"), (PartSpending(FUN, Decimal("200.00")),)),
     ]
 
 

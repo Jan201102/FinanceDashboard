@@ -18,7 +18,7 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeAccount,
     EnvelopeCategory,
 )
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.backend.domain.sharing import (
     ExpenseShare,
     Group,
@@ -213,14 +213,21 @@ class DeductionPartCodec(Codec):
         )
 
 
-class RefundCodec(Codec):
-    columns = ("refund_id", "purchase_id")
+class RefundPartCodec(Codec):
+    columns = ("refund_id", "purchase_id", "amount")
+    # Before refunds could be split, each one belonged to one purchase as a whole.
+    added_columns = {"amount": ""}
 
-    def to_row(self, item: Refund) -> dict[str, str]:
-        return {"refund_id": item.refund_id, "purchase_id": item.purchase_id}
+    def to_row(self, item: RefundPart) -> dict[str, str]:
+        return {
+            "refund_id": item.refund_id,
+            "purchase_id": item.purchase_id,
+            "amount": "" if item.amount is None else format(item.amount, "f"),
+        }
 
-    def from_row(self, row: dict[str, str]) -> Refund:
-        return Refund(row["refund_id"], row["purchase_id"])
+    def from_row(self, row: dict[str, str]) -> RefundPart:
+        amount = _parse_amount(row, "amount") if row["amount"] else None
+        return RefundPart(row["refund_id"], row["purchase_id"], amount)
 
 
 class SettingCodec(Codec):

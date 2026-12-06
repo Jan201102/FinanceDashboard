@@ -8,7 +8,7 @@ from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.sharing_service import SharingService
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.ledger import EntryKind
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.backend.domain.sharing import (
     SELF,
     ExpenseShare,
@@ -136,11 +136,29 @@ def test_rejects_impossible_share(setup, transaction_id, person_ids):
 
 def test_refund_reduces_every_share_and_the_debts(setup):
     setup.service.share("hotel", setup.trip.id, [SELF, setup.erika.id, setup.max.id])
-    setup.refunds.save([Refund("hotel-back", "hotel")])
+    setup.refunds.save([RefundPart("hotel-back", "hotel", None)])
     entries = setup.entries()
     assert entries["hotel"].own_amount == Decimal("-100.00")
     assert entries["hotel-back"].own_amount == Decimal("10.00")
     assert setup.open_debts() == {"Erika": Decimal("90.00"), "Max": Decimal("90.00")}
+
+
+def test_refund_of_a_shared_and_an_own_purchase(setup):
+    setup.service.share("hotel", setup.trip.id, [SELF, setup.erika.id, setup.max.id])
+    setup.refunds.save(
+        [
+            RefundPart("hotel-back", "hotel", Decimal("15.00")),
+            RefundPart("hotel-back", "rent", Decimal("15.00")),
+        ]
+    )
+    refund = setup.entries()["hotel-back"]
+    # A third of the hotel part, all of the rent part.
+    assert refund.own_amount == Decimal("20.00")
+    assert [part.own_amount for part in refund.parts] == [
+        Decimal("5.00"),
+        Decimal("15.00"),
+    ]
+    assert setup.open_debts() == {"Erika": Decimal("95.00"), "Max": Decimal("95.00")}
 
 
 def test_repayment_reduces_the_debt_and_is_no_income(setup):
@@ -217,7 +235,7 @@ def test_finds_the_repayment_of_a_transaction(setup):
 
 def test_shared_and_refunded_transactions_are_linked(setup):
     setup.service.share("dinner", setup.trip.id, [SELF, setup.erika.id])
-    setup.refunds.save([Refund("hotel-back", "hotel")])
+    setup.refunds.save([RefundPart("hotel-back", "hotel", None)])
     setup.service.repay("from-erika", setup.trip.id, setup.erika.id)
     linked = {id_ for id_, entry in setup.entries().items() if entry.is_linked}
     assert linked == {"dinner", "hotel", "hotel-back", "from-erika"}

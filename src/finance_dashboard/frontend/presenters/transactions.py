@@ -9,6 +9,7 @@ from finance_dashboard.backend.domain.ledger import EntryKind, LedgerEntry
 from finance_dashboard.backend.domain.statements import StatementTransaction
 from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.categories import (
+    SEVERAL_CATEGORIES_NAME,
     UNASSIGNED_NAME,
     CategoryChoice,
     category_choices,
@@ -132,16 +133,18 @@ def create_rows(
         TransactionRow(
             entry,
             account_names.get(entry.transaction.account_id, "Unbekanntes Konto"),
-            *_describe_category(entry, choices),
+            *describe_category(entry, choices),
         )
         for entry in entries
     ]
 
 
-def _describe_category(
+def describe_category(
     entry: LedgerEntry, choices: dict[str, CategoryChoice]
 ) -> tuple[str, CategoryMark | None]:
     """Return the name and the mark of the category."""
+    if len(entry.category_ids) > 1:
+        return SEVERAL_CATEGORIES_NAME, None
     if entry.category_id is not None:
         choice = choices[entry.category_id]
         return choice.full_name, CategoryMark(choice.color_slot)

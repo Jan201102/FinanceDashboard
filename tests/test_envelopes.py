@@ -18,7 +18,7 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeCategory,
     envelopes_by_category,
 )
-from finance_dashboard.backend.domain.refunds import Refund
+from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.composition import create_repositories, create_services
 
 HOME = Category("home", "Wohnen", color_slot=0)
@@ -116,7 +116,7 @@ def test_month_shows_budget_spending_and_remaining(setup):
 
 def test_refund_counts_for_the_account_of_its_purchase(setup):
     setup.service.create(setup.service.new_id(), "Essen", Decimal("100"), {"food"})
-    setup.refunds.save([Refund("food-back", "food")])
+    setup.refunds.save([RefundPart("food-back", "food", None)])
     setup.service.choose_accounts({"giro"})
     assert setup.statuses() == {"Essen": (Decimal("100.00"), Decimal("0.00"))}
 
