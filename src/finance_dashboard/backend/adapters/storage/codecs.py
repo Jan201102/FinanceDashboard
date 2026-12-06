@@ -12,6 +12,7 @@ from finance_dashboard.backend.domain.categories import (
     Assignment,
     Category,
 )
+from finance_dashboard.backend.domain.deductions import DeductionPart
 from finance_dashboard.backend.domain.envelopes import (
     Envelope,
     EnvelopeAccount,
@@ -194,6 +195,22 @@ class RepaymentCodec(Codec):
 
     def from_row(self, row: dict[str, str]) -> Repayment:
         return Repayment(row["transaction_id"], row["group_id"], row["person_id"])
+
+
+class DeductionPartCodec(Codec):
+    columns = ("deduction_id", "income_id", "amount")
+
+    def to_row(self, item: DeductionPart) -> dict[str, str]:
+        return {
+            "deduction_id": item.deduction_id,
+            "income_id": item.income_id,
+            "amount": format(item.amount, "f"),
+        }
+
+    def from_row(self, row: dict[str, str]) -> DeductionPart:
+        return DeductionPart(
+            row["deduction_id"], row["income_id"], _parse_amount(row, "amount")
+        )
 
 
 class RefundCodec(Codec):

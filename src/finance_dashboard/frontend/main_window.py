@@ -49,6 +49,7 @@ class MainWindow(QMainWindow):
             services.categories,
             services.categorization,
             services.refunds,
+            services.deductions,
             services.sharing,
         )
         self.unassigned_view = UnassignedView(

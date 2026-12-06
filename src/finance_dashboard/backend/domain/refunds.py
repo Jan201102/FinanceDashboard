@@ -30,6 +30,7 @@ class LinkProblem(Enum):
 
     REFUND_IS_TRANSFER = auto()
     REFUND_IS_NO_INCOME = auto()
+    REFUND_HAS_DEDUCTIONS = auto()
     PURCHASE_IS_NO_EXPENSE = auto()
     PURCHASE_IS_LATER = auto()
     TOO_HIGH = auto()
@@ -69,6 +70,8 @@ def refund_problem(refund: LedgerEntry) -> LinkProblem | None:
         return LinkProblem.REFUND_IS_NO_INCOME
     if refund.transaction.details.amount <= 0:
         return LinkProblem.REFUND_IS_NO_INCOME
+    if refund.has_deductions:
+        return LinkProblem.REFUND_HAS_DEDUCTIONS
     return None
 
 
@@ -118,7 +121,7 @@ def find_candidates(
         candidates,
         key=lambda candidate: (
             candidate.remaining != details.amount,
-            not _same_counterparty(refund, candidate.entry),
+            not same_counterparty(refund, candidate.entry),
             details.booking_date - candidate.entry.transaction.details.booking_date,
         ),
     )
@@ -142,7 +145,7 @@ def purchases_by_refund(refunds: Iterable[Refund]) -> dict[str, str]:
     return {refund.refund_id: refund.purchase_id for refund in refunds}
 
 
-def _same_counterparty(first: LedgerEntry, second: LedgerEntry) -> bool:
+def same_counterparty(first: LedgerEntry, second: LedgerEntry) -> bool:
     a, b = first.transaction.details, second.transaction.details
     same_iban = a.counterparty_iban and normalize_iban(a.counterparty_iban) == (
         normalize_iban(b.counterparty_iban)

@@ -54,10 +54,14 @@ COLUMNS = [
 
 
 class GlsBankFormat:
-    name = "GLS Bank"
+    """The columns differ between layouts of the export; the parsing does not."""
+
+    def __init__(self, name: str, columns: list[str]) -> None:
+        self.name = name
+        self._columns = columns
 
     def parse(self, content: bytes) -> Statement:
-        rows = parse_table(content, "utf-8-sig", COLUMNS, self.name, _parse_row)
+        rows = parse_table(content, "utf-8-sig", self._columns, self.name, _parse_row)
         account_ibans = {account_iban for account_iban, _, _ in rows}
         if len(account_ibans) > 1:
             raise InvalidStatementError(
@@ -99,4 +103,4 @@ def _closing_balance(balances: list[Balance]) -> Balance | None:
     return balances[-1] if is_oldest_first else balances[0]
 
 
-FORMAT = GlsBankFormat()
+FORMAT = GlsBankFormat("GLS Bank", COLUMNS)

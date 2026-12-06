@@ -22,6 +22,7 @@ KIND_NAMES = {
     EntryKind.TRANSFER: "Umbuchung",
     EntryKind.REFUND: "Erstattung",
     EntryKind.REPAYMENT: "Rückzahlung",
+    EntryKind.DEDUCTION: "Abzug",
 }
 
 

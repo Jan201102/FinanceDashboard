@@ -77,6 +77,7 @@ class Setup:
             self.refunds,
             InMemoryRepository(),
             InMemoryRepository(),
+            InMemoryRepository(),
         )
         self.service = EnvelopeService(
             ledger,

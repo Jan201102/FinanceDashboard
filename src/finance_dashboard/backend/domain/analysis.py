@@ -1,4 +1,4 @@
-"""Own spending per category in a month or a year (ANA-2 to ANA-5)."""
+"""Own spending per category and own income in a month or a year (ANA-2 to ANA-7)."""
 
 from collections import defaultdict
 from collections.abc import Iterable
@@ -11,6 +11,8 @@ from finance_dashboard.backend.domain.ledger import EntryKind, LedgerEntry
 
 # Income and transfers are no spending. Refunds reduce it (ANA-4, ANA-5).
 SPENDING_KINDS = (EntryKind.EXPENSE, EntryKind.REFUND)
+# Deductions reduce the income (ANA-7, ANA-8).
+INCOME_KINDS = (EntryKind.INCOME, EntryKind.DEDUCTION)
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,19 @@ def spending_by_category(
         ):
             spending[entry.category_id] -= entry.own_amount
     return dict(spending)
+
+
+def income_total(entries: Iterable[LedgerEntry], period: Period) -> Decimal:
+    """Return the own income in the period (ANA-7)."""
+    return sum(
+        (
+            entry.own_amount
+            for entry in entries
+            if entry.kind in INCOME_KINDS
+            and period.contains(entry.transaction.details.booking_date)
+        ),
+        Decimal(0),
+    )
 
 
 def spending_by_main(

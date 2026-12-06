@@ -13,6 +13,7 @@ from finance_dashboard.backend.adapters.storage.codecs import (
     AccountCodec,
     AssignmentCodec,
     CategoryCodec,
+    DeductionPartCodec,
     EnvelopeAccountCodec,
     EnvelopeCategoryCodec,
     EnvelopeCodec,
@@ -32,6 +33,7 @@ from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.application.category_service import CategoryService
+from finance_dashboard.backend.application.deduction_service import DeductionService
 from finance_dashboard.backend.application.envelope_service import EnvelopeService
 from finance_dashboard.backend.application.import_service import ImportService
 from finance_dashboard.backend.application.ledger_service import LedgerService
@@ -42,6 +44,7 @@ from finance_dashboard.backend.application.sharing_service import SharingService
 from finance_dashboard.backend.application.settings import Setting, Settings
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
 from finance_dashboard.backend.domain.categories import Assignment, Category
+from finance_dashboard.backend.domain.deductions import DeductionPart
 from finance_dashboard.backend.domain.envelopes import (
     Envelope,
     EnvelopeAccount,
@@ -77,6 +80,7 @@ class Repositories:
     people: Repository[Person]
     shares: Repository[ExpenseShare]
     repayments: Repository[Repayment]
+    deductions: Repository[DeductionPart]
 
 
 def data_directory() -> Path:
@@ -110,6 +114,7 @@ def create_repositories(directory: Path) -> Repositories:
         people=CsvRepository(directory / "people.csv", PersonCodec()),
         shares=CsvRepository(directory / "expense_shares.csv", ExpenseShareCodec()),
         repayments=CsvRepository(directory / "repayments.csv", RepaymentCodec()),
+        deductions=CsvRepository(directory / "deductions.csv", DeductionPartCodec()),
     )
 
 
@@ -124,6 +129,7 @@ def create_services(repositories: Repositories) -> Services:
         refunds=repositories.refunds,
         shares=repositories.shares,
         repayments=repositories.repayments,
+        deductions=repositories.deductions,
     )
     categorization = CategorizationService(
         algorithms=available_algorithms(),
@@ -143,6 +149,7 @@ def create_services(repositories: Repositories) -> Services:
                 repositories.refunds,
                 repositories.shares,
                 repositories.repayments,
+                repositories.deductions,
             ],
         ),
         imports=ImportService(
@@ -161,6 +168,7 @@ def create_services(repositories: Repositories) -> Services:
         categorization=categorization,
         analysis=AnalysisService(ledger, repositories.categories),
         refunds=RefundService(ledger, repositories.refunds),
+        deductions=DeductionService(ledger, repositories.deductions),
         envelopes=EnvelopeService(
             ledger=ledger,
             accounts=repositories.accounts,

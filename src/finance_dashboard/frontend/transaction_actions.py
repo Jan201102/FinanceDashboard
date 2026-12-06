@@ -7,12 +7,14 @@ from PySide6.QtCore import Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QDialog
 
+from finance_dashboard.backend.application.deduction_service import DeductionService
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.application.refund_service import RefundService
 from finance_dashboard.backend.application.sharing_service import SharingService
 from finance_dashboard.backend.domain.ledger import EntryKind
+from finance_dashboard.frontend.deduction_dialog import DeductionDialog
 from finance_dashboard.frontend.design.controls import Button, Menu
 from finance_dashboard.frontend.design.theme import set_icon
 from finance_dashboard.frontend.dialogs import run_dialog, show_problem, try_action
@@ -39,12 +41,14 @@ class TransactionActions(Button):
         table: TransactionTable,
         ledger: LedgerService,
         refunds: RefundService,
+        deductions: DeductionService,
         sharing: SharingService,
     ) -> None:
         super().__init__("&Weitere Aktionen")
         self._table = table
         self._ledger = ledger
         self._refunds = refunds
+        self._deductions = deductions
         self._sharing = sharing
         self.setMenu(Menu(parent=self))
         self.menu().setToolTipsVisible(True)
@@ -56,6 +60,10 @@ class TransactionActions(Button):
         self.menu().addSeparator()
         self.link_refund_action = self._add("Als &Erstattung verknüpfen …", "link")
         self.unlink_refund_action = self._add("Erstattung &lösen", "close")
+        self.link_deduction_action = self._add(
+            "Als &Abzug von Einnahmen verknüpfen …", "link"
+        )
+        self.unlink_deduction_action = self._add("A&bzug lösen", "close")
         self.menu().addSeparator()
         self.share_action = self._add("Mit &Gruppe teilen …", "group")
         self.unshare_action = self._add("&Teilen aufheben", "close")
@@ -66,6 +74,8 @@ class TransactionActions(Button):
         self.unmark_action.triggered.connect(lambda: self._set_transfer(False))
         self.link_refund_action.triggered.connect(self._link_refund)
         self.unlink_refund_action.triggered.connect(self._unlink_refunds)
+        self.link_deduction_action.triggered.connect(self._link_deduction)
+        self.unlink_deduction_action.triggered.connect(self._unlink_deductions)
         self.share_action.triggered.connect(self._share)
         self.unshare_action.triggered.connect(self._unshare)
         self.repay_action.triggered.connect(self._repay)
@@ -88,6 +98,14 @@ class TransactionActions(Button):
             is_incoming and single.kind in (*incoming, EntryKind.REFUND)
         )
         self.unlink_refund_action.setEnabled(EntryKind.REFUND in kinds)
+        # Outgoing transfers too, for the same reason as above.
+        outgoing = (EntryKind.EXPENSE, EntryKind.TRANSFER, EntryKind.DEDUCTION)
+        self.link_deduction_action.setEnabled(
+            single is not None
+            and single.transaction.details.amount < 0
+            and single.kind in outgoing
+        )
+        self.unlink_deduction_action.setEnabled(EntryKind.DEDUCTION in kinds)
         self.share_action.setEnabled(
             single is not None and single.kind is EntryKind.EXPENSE
         )
@@ -137,6 +155,25 @@ class TransactionActions(Button):
 
     def _unlink_refunds(self) -> None:
         self._for_each(self._ids_of(EntryKind.REFUND), self._refunds.unlink)
+
+    def _link_deduction(self) -> None:
+        (row,) = self._table.selected_rows()
+        loaded = self._load(
+            lambda: (
+                self._deductions.candidates(row.id),
+                self._deductions.parts_of(row.id),
+            )
+        )
+        if loaded is not None:
+            candidates, parts = loaded
+            self._open(
+                DeductionDialog(
+                    self._deductions, row.entry, candidates, parts, self.window()
+                )
+            )
+
+    def _unlink_deductions(self) -> None:
+        self._for_each(self._ids_of(EntryKind.DEDUCTION), self._deductions.unlink)
 
     def _share(self) -> None:
         (row,) = self._table.selected_rows()

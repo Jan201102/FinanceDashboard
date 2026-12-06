@@ -7,6 +7,7 @@ from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.application.settings import Setting
 from finance_dashboard.backend.domain.accounts import Account, AccountBalance
 from finance_dashboard.backend.domain.categories import Assignment, Category
+from finance_dashboard.backend.domain.deductions import DeductionPart
 from finance_dashboard.backend.domain.envelopes import (
     Envelope,
     EnvelopeAccount,
@@ -78,6 +79,7 @@ def test_is_empty_before_the_first_save(repositories):
         ("people", Person("p1", "g1", "Erika")),
         ("shares", ExpenseShare("t1", "g1", "", Decimal("10.05"))),
         ("repayments", Repayment("t2", "g1", "p1")),
+        ("deductions", DeductionPart("t3", "t2", Decimal("7.25"))),
     ],
 )
 def test_loads_what_was_saved(repositories, name, item):

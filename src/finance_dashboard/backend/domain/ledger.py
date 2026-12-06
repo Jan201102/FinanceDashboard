@@ -17,32 +17,38 @@ class EntryKind(Enum):
     TRANSFER = auto()
     REFUND = auto()
     REPAYMENT = auto()
+    DEDUCTION = auto()
 
 
 @dataclass(frozen=True)
 class LedgerEntry:
     """The own amount is the signed part of the amount that counts for the user.
 
-    The category is None for unassigned transactions, transfers and repayments. A
-    refund has the category and the account of its purchase. Of a shared purchase,
-    and of its refunds, only the part of the user counts.
+    The category is None for unassigned transactions, transfers, repayments and
+    deductions. A refund has the category and the account of its purchase, a
+    deduction the account of its incomes. Of a shared purchase, and of its refunds,
+    only the part of the user counts.
     """
 
     transaction: Transaction
     kind: EntryKind
     category_id: str | None
     own_amount: Decimal
-    purchase_account_id: str | None = None
+    original_account_id: str | None = None
+    """The account of the purchase of a refund or of the incomes of a deduction."""
     is_shared: bool = False
     """Whether the user shared the purchase with a group."""
+    has_deductions: bool = False
+    """Whether deductions reduce the income."""
     is_linked: bool = False
     """Whether the user linked the transaction to another or to a group, which
     beats the detection of transfers."""
 
     @property
     def account_id(self) -> str:
-        """Return the account the entry counts for: that of the purchase for refunds."""
-        return self.purchase_account_id or self.transaction.account_id
+        """Return the account the entry counts for, which differs for refunds and
+        deductions."""
+        return self.original_account_id or self.transaction.account_id
 
     @property
     def counts(self) -> bool:
@@ -67,13 +73,17 @@ def create_ledger(
     own_amounts: Mapping[str, Decimal] | None = None,
     repayment_ids: Collection[str] = (),
     linked_ids: Collection[str] = (),
+    deduction_accounts: Mapping[str, str] | None = None,
+    deducted_ids: Collection[str] = (),
 ) -> list[LedgerEntry]:
     """Create one entry per transaction. IDs of deleted transactions are ignored.
 
     The categories are the category IDs by transaction ID, the purchases the purchase
     IDs by refund ID. The own amounts of shared purchases and their refunds replace the
     full amounts. Repayments count neither as income nor as spending (ANA-4). The
-    linked IDs are those of all transactions the user linked to others.
+    linked IDs are those of all transactions the user linked to others. The deduction
+    accounts are the accounts of the incomes by deduction ID, the deducted IDs those
+    of the incomes that deductions reduce (ANA-8).
     """
     transactions = list(transactions)
     accounts = {transaction.id: transaction.account_id for transaction in transactions}
@@ -88,7 +98,15 @@ def create_ledger(
                 EntryKind.REFUND,
                 categories.get(purchase_id),
                 amount,
-                purchase_account_id=accounts[purchase_id],
+                original_account_id=accounts[purchase_id],
+            )
+        elif id_ in (deduction_accounts or {}):
+            entry = LedgerEntry(
+                transaction,
+                EntryKind.DEDUCTION,
+                None,
+                transaction.details.amount,
+                original_account_id=(deduction_accounts or {})[id_],
             )
         elif id_ in repayment_ids:
             entry = LedgerEntry(transaction, EntryKind.REPAYMENT, None, Decimal(0))
@@ -101,6 +119,7 @@ def create_ledger(
                 categories.get(id_),
                 amount,
                 is_shared=id_ in (own_amounts or {}),
+                has_deductions=id_ in deducted_ids,
             )
         entries.append(replace(entry, is_linked=True) if id_ in linked_ids else entry)
     return entries

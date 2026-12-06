@@ -21,6 +21,7 @@ from finance_dashboard.composition import create_repositories, create_services
 from finance_dashboard.frontend.account_dialog import AccountDialog
 from finance_dashboard.frontend.charts import available_charts
 from finance_dashboard.frontend.charts.pie import PieChart
+from finance_dashboard.frontend.deduction_dialog import DeductionDialog
 from finance_dashboard.frontend.design.controls import Button, IconButton
 from finance_dashboard.frontend.design.dialogs import DeleteDialog
 from finance_dashboard.frontend.design.display import EmptyState, EnvelopeCard
@@ -570,6 +571,48 @@ def test_links_and_unlinks_a_refund(window, monkeypatch, purchase_and_refund):
     assert not view.table.category_button.isEnabled()
     view.actions_button.unlink_refund_action.trigger()
     assert view.table.selected_rows()[0].entry.kind is EntryKind.INCOME
+
+
+def test_links_and_unlinks_a_deduction(window, services, import_file, monkeypatch):
+    services.accounts.create("Girokonto")
+    rows = [
+        row("03.08.2025", amount="20,00"),
+        row("05.08.2025", amount="20,00"),
+        row("10.08.2025", amount="-20,00"),
+    ]
+    import_file(HEADER + "".join(rows)).accept()
+    window.accounts_view.data_changed.emit()
+
+    def exec_dialog(dialog):
+        assert not dialog.action_button.isEnabled()
+        dialog.table.selectRow(0)
+        dialog.table.selectRow(1)
+        # The first chosen income gets the whole deduction, the second nothing.
+        edits = list(dialog._amount_edits.values())
+        assert [edit.text() for edit in edits] == ["20,00", ""]
+        assert dialog.action_button.isEnabled()
+        dialog.accept()
+        assert "12,50" in dialog.amounts_field._message.text()
+        edits[0].setText("10,00")
+        edits[1].setText("10,00")
+        assert "ganze Betrag" in dialog.sum_label.text()
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(DeductionDialog, "exec", exec_dialog)
+    view = window.transactions_view
+    view.table.selectRow(0)
+    assert view.table.selected_rows()[0].details.amount == Decimal("-20.00")
+    assert view.actions_button.link_deduction_action.isEnabled()
+    assert not view.actions_button.link_refund_action.isEnabled()
+    view.actions_button.link_deduction_action.trigger()
+    (deduction,) = view.table.selected_rows()
+    assert (deduction.entry.kind, deduction.category_name) == (EntryKind.DEDUCTION, "")
+    assert len(services.deductions.parts_of(deduction.id)) == 2
+    assert not view.table.category_button.isEnabled()
+    assert view.actions_button.unlink_deduction_action.isEnabled()
+    view.actions_button.unlink_deduction_action.trigger()
+    assert view.table.selected_rows()[0].entry.kind is EntryKind.EXPENSE
 
 
 def test_linked_transactions_cannot_be_marked_as_transfer(

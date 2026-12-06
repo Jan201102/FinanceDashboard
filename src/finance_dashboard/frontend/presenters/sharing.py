@@ -53,10 +53,15 @@ def debt_summary(debts: Iterable[Debt]) -> str:
     return " ".join(texts) or "Niemand schuldet dir etwas."
 
 
-def share_sum_text(parts: Mapping[str, Decimal | None], total: Decimal) -> str:
-    """Describe whether the entered shares add up to the full amount (GRP-3)."""
+def share_sum_text(
+    parts: Mapping[str, Decimal | None], total: Decimal, chosen: str = "Person"
+) -> str:
+    """Describe whether the entered parts add up to the full amount (GRP-3, ANA-8).
+
+    Chosen names what the parts belong to, a feminine noun such as "Einnahme".
+    """
     if any(amount is None for amount in parts.values()):
-        return "Gib für jede gewählte Person einen Betrag wie 12,50 ein."
+        return f"Gib für jede gewählte {chosen} einen Betrag wie 12,50 ein."
     entered = sum(parts.values(), Decimal(0))
     if entered == total:
         return f"Summe {format_amount(entered)}, das ist der ganze Betrag."

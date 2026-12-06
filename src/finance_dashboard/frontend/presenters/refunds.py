@@ -1,11 +1,15 @@
-"""Texts and columns of the dialog that links a refund to its purchase."""
+"""Columns of the dialogs that link a refund to its purchase or a deduction to its
+incomes."""
 
+from finance_dashboard.backend.domain.deductions import IncomeCandidate
 from finance_dashboard.backend.domain.refunds import PurchaseCandidate
 from finance_dashboard.frontend.design.formatting import format_amount
 from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.formatting import format_date
 
-CANDIDATE_COLUMNS: tuple[Column[PurchaseCandidate], ...] = (
+type Candidate = PurchaseCandidate | IncomeCandidate
+
+CANDIDATE_COLUMNS: tuple[Column[Candidate], ...] = (
     Column(
         "Buchungstag",
         lambda c: format_date(c.entry.transaction.details.booking_date),

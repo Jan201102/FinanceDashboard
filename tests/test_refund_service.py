@@ -42,6 +42,7 @@ class Setup:
                 self.refunds,
                 InMemoryRepository(),
                 InMemoryRepository(),
+                InMemoryRepository(),
             ),
             self.refunds,
         )

@@ -61,6 +61,7 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 - **ANA-4** Only own spending counts. Repayments from other people are not income.
 - **ANA-5** The user can link an incoming payment to a purchase as a refund. It reduces the spending of the purchase's category in the month the refund is booked, and counts for the account of the purchase. The refunds of a purchase cannot exceed its amount. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
 - **ANA-6** Further chart types can be added in code without changing existing ones.
+- **ANA-7** The analysis shows the own income of the selected period as one total beside the spending total, so the user can compare them. Transfers, repayments and refunds are not income.
 
 ## 7. Envelope budgets (Umschlagmethode)
 
@@ -95,3 +96,20 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 5. Groups and shared expenses
 
 The data model must support own shares from the start, because analyses and envelopes depend on them.
+
+# new ideas
+## usability
+- hot key for adding to group
+- add transaction menu in group, where multiple transactions can be selected and split simultaneously
+- delete transactions
+- SQL style query to modify multiple transactions at once, e.g. "set category to X where category is Y and amount > 100"
+- make entries in "umsätz" copyable, for example the user wants to copy the description of a transaction
+
+- fast action to google a Name, e.g. to find out what a company is, or to find a receipt for a transaction
+
+## logic
+- i a group i people pay for me, this will not be in my payments, but i will still have to pay my share. so the app should allow me to add a transaction that is not in my bank data, best would be to add it directly in the group, and it should be marked with a seperate tag like "virtual spending", we need to think about how this will affect my envelopes etc.
+
+- allow basic group analysis like total group spending, and personal share of the group spending.
+
+- ein refund für mehrere ausgaben -> z.b. kranken verishcerung

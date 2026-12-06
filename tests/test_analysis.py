@@ -83,6 +83,7 @@ def service():
         refunds,
         InMemoryRepository(),
         InMemoryRepository(),
+        InMemoryRepository(),
     )
     return AnalysisService(ledger, categories)
 
@@ -113,6 +114,20 @@ def test_income_is_no_spending_and_all_accounts_count(service):
         "Konsum": Decimal("209.00"),
         None: Decimal("13.50"),
     }
+
+
+@pytest.mark.parametrize(
+    ("period", "account_ids", "income"),
+    [
+        # Refunds are no income.
+        (Period(2025, 8), {"giro"}, Decimal("2500.00")),
+        (Period(2025), None, Decimal("2500.00")),
+        (Period(2025, 7), None, Decimal(0)),
+        (Period(2025, 8), {"card"}, Decimal(0)),
+    ],
+)
+def test_income_in_period_and_accounts(service, period, account_ids, income):
+    assert service.income(period, account_ids) == income
 
 
 def test_latest_booking_date(service):

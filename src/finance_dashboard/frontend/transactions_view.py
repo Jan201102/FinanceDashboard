@@ -7,6 +7,7 @@ from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.application.category_service import CategoryService
+from finance_dashboard.backend.application.deduction_service import DeductionService
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.refund_service import RefundService
 from finance_dashboard.backend.application.sharing_service import SharingService
@@ -31,6 +32,7 @@ class TransactionsView(View):
         categories: CategoryService,
         categorization: CategorizationService,
         refunds: RefundService,
+        deductions: DeductionService,
         sharing: SharingService,
     ) -> None:
         super().__init__("Umsätze")
@@ -43,7 +45,9 @@ class TransactionsView(View):
         self.account_filter = AccountFilter()
         self.count_label = label("", "muted")
         self.table = TransactionTable(categorization)
-        self.actions_button = TransactionActions(self.table, ledger, refunds, sharing)
+        self.actions_button = TransactionActions(
+            self.table, ledger, refunds, deductions, sharing
+        )
         self.content_card = self._create_content_card()
         self.empty_card = self._create_empty_card()
         self.body.addWidget(self.content_card)

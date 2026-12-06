@@ -1,4 +1,4 @@
-"""Own spending per category in a month or a year (ANA-1 to ANA-6)."""
+"""Own spending per category and own income in a month or a year (ANA-1 to ANA-7)."""
 
 from datetime import date
 
@@ -61,7 +61,7 @@ class AnalysisView(View):
             wrap=True,
         )
         self.not_drawn_table = RowTable(SHARE_COLUMNS)
-        self.total_label = label("", "muted")
+        self.summary_label = label("", "muted")
         self.chart_card = self._create_chart_card()
         self.detail_title = label("", "heading")
         self.detail_table = RowTable(PART_COLUMNS)
@@ -118,7 +118,7 @@ class AnalysisView(View):
 
     def _create_chart_card(self) -> Card:
         card = Card("Ausgaben nach Kategorie")
-        card.add(row(self.account_filter, self.total_label))
+        card.add(row(self.account_filter, self.summary_label))
         self.chart_area.setMinimumHeight(CHART_HEIGHT)
         card.add(self.chart_area)
         card.add(self.not_drawn_label)
@@ -146,10 +146,14 @@ class AnalysisView(View):
         self.period_switcher.set_text(period_name(self._period))
         if self._period.month is not None:
             self._month = self._period.month
-        self._spending = self._analysis.spending(
-            self._period, self.account_filter.selected_ids()
-        )
+        account_ids = self.account_filter.selected_ids()
+        self._spending = self._analysis.spending(self._period, account_ids)
         overview = create_overview(self._spending)
+        income = self._analysis.income(self._period, account_ids)
+        self.summary_label.setText(
+            f"Ausgaben: {format_amount(overview.total)}   "
+            f"Einnahmen: {format_amount(income, show_plus=True)}"
+        )
         self._show_chart(overview)
         self._show_not_drawn(overview)
         self._show_detail()
@@ -181,10 +185,6 @@ class AnalysisView(View):
 
     def _show_not_drawn(self, overview: SpendingOverview) -> None:
         has_hidden = bool(overview.not_drawn)
-        total = format_amount(overview.total)
-        self.total_label.setText(
-            f"Summe aller Kategorien: {total}" if has_hidden else ""
-        )
         self.not_drawn_table.set_rows(overview.not_drawn)
         self.not_drawn_table.fit_to_rows()
         self.not_drawn_label.setVisible(has_hidden)

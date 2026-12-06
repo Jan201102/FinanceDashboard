@@ -3,9 +3,11 @@
 from decimal import Decimal
 
 from finance_dashboard.backend.application.errors import InvalidInputError
-from finance_dashboard.backend.application.ledger_service import LedgerService
+from finance_dashboard.backend.application.ledger_service import (
+    LedgerService,
+    find_entry,
+)
 from finance_dashboard.backend.application.ports import Repository
-from finance_dashboard.backend.domain.ledger import LedgerEntry
 from finance_dashboard.backend.domain.refunds import (
     LinkProblem,
     PurchaseCandidate,
@@ -22,6 +24,10 @@ PROBLEM_TEXTS = {
         "Umbuchung“, wenn sie eine Erstattung ist."
     ),
     LinkProblem.REFUND_IS_NO_INCOME: "Eine Erstattung muss eine Einnahme sein.",
+    LinkProblem.REFUND_HAS_DEDUCTIONS: (
+        "Diese Einnahme verringert ein Abzug. Löse zuerst den Abzug, wenn sie eine "
+        "Erstattung ist."
+    ),
     LinkProblem.PURCHASE_IS_NO_EXPENSE: "Wähle eine Ausgabe, die keine Umbuchung ist.",
     LinkProblem.PURCHASE_IS_LATER: "Der Kauf muss vor der Erstattung liegen.",
     LinkProblem.TOO_HIGH: (
@@ -43,7 +49,7 @@ class RefundService:
         Raise InvalidInputError if the payment cannot be a refund at all.
         """
         entries = self._ledger.entries()
-        refund = _find(entries, refund_id)
+        refund = find_entry(entries, refund_id)
         if problem := refund_problem(refund):
             raise InvalidInputError(PROBLEM_TEXTS[problem])
         return find_candidates(refund, entries, self._refunds.load(), include_older)
@@ -54,8 +60,8 @@ class RefundService:
         refunds = self._refunds.load()
         remaining = remaining_amounts(entries, refunds, refund_id)
         problem = link_problem(
-            _find(entries, refund_id),
-            _find(entries, purchase_id),
+            find_entry(entries, refund_id),
+            find_entry(entries, purchase_id),
             remaining.get(purchase_id, Decimal(0)),
         )
         if problem is not None:
@@ -65,10 +71,3 @@ class RefundService:
 
     def unlink(self, refund_id: str) -> None:
         self._refunds.save(r for r in self._refunds.load() if r.refund_id != refund_id)
-
-
-def _find(entries: list[LedgerEntry], transaction_id: str) -> LedgerEntry:
-    for entry in entries:
-        if entry.transaction.id == transaction_id:
-            return entry
-    raise InvalidInputError("Den Umsatz gibt es nicht mehr.")

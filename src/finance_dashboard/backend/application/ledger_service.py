@@ -1,6 +1,6 @@
 """Access to the ledger and correction of transfers."""
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -8,6 +8,11 @@ from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.categories import Assignment, Category
+from finance_dashboard.backend.domain.deductions import (
+    DeductionPart,
+    accounts_by_deduction,
+    valid_parts,
+)
 from finance_dashboard.backend.domain.ledger import LedgerEntry, create_ledger
 from finance_dashboard.backend.domain.refunds import (
     Refund,
@@ -37,6 +42,7 @@ class Links:
     shares: Mapping[str, Mapping[str, Decimal]]
     """Shares by purchase ID, then by person ID."""
     repayments: tuple[Repayment, ...]
+    deductions: tuple[DeductionPart, ...]
     details: Mapping[str, StatementTransaction]
     """Imported data of every existing transaction, by ID."""
 
@@ -44,7 +50,10 @@ class Links:
         """Return the IDs of all linked transactions. The only definition of linked."""
         refund_ids = {id_ for refund in self.refunds for id_ in refund.transaction_ids}
         repayment_ids = {repayment.transaction_id for repayment in self.repayments}
-        return refund_ids | set(self.shares) | repayment_ids
+        deduction_ids = {
+            id_ for part in self.deductions for id_ in part.transaction_ids
+        }
+        return refund_ids | set(self.shares) | repayment_ids | deduction_ids
 
     def refund_parts(self) -> dict[str, dict[str, Decimal]]:
         """Split the refunds of shared purchases by person, as sharing.refund_parts."""
@@ -73,6 +82,7 @@ class LedgerService:
         refunds: Repository[Refund],
         shares: Repository[ExpenseShare],
         repayments: Repository[Repayment],
+        deductions: Repository[DeductionPart],
     ) -> None:
         self._accounts = accounts
         self._transactions = transactions
@@ -82,11 +92,13 @@ class LedgerService:
         self._refunds = refunds
         self._shares = shares
         self._repayments = repayments
+        self._deductions = deductions
 
     def entries(self, account_ids: Collection[str] | None = None) -> list[LedgerEntry]:
         """Return the entries that count for the given accounts, or for all for None.
 
-        A refund counts for the account of its purchase, wherever it was booked.
+        A refund counts for the account of its purchase and a deduction for that of
+        its incomes, wherever they were booked.
         """
         # Transfers can only be detected with the transactions of all accounts.
         transactions = self._transactions.load()
@@ -106,6 +118,10 @@ class LedgerService:
             own_amounts=own_amounts(links.shares, links.refund_parts()),
             repayment_ids={r.transaction_id for r in links.repayments},
             linked_ids=linked_ids,
+            deduction_accounts=accounts_by_deduction(
+                links.deductions, {t.id: t.account_id for t in transactions}
+            ),
+            deducted_ids={part.income_id for part in links.deductions},
         )
         return [
             entry
@@ -115,10 +131,7 @@ class LedgerService:
 
     def entry(self, transaction_id: str) -> LedgerEntry:
         """Return the entry of a transaction. Raise InvalidInputError if it is gone."""
-        for entry in self.entries():
-            if entry.transaction.id == transaction_id:
-                return entry
-        raise InvalidInputError("Den Umsatz gibt es nicht mehr.")
+        return find_entry(self.entries(), transaction_id)
 
     def set_transfer(self, transaction_ids: Collection[str], is_transfer: bool) -> None:
         """Override the detection for the given transactions (IMP-8)."""
@@ -126,8 +139,8 @@ class LedgerService:
         if is_transfer and not linked_ids.isdisjoint(transaction_ids):
             raise InvalidInputError(
                 "Ein verknüpfter Umsatz kann keine Umbuchung sein: eine Erstattung, "
-                "ein Kauf mit Erstattung, eine geteilte Ausgabe oder eine Rückzahlung. "
-                "Löse zuerst die Verknüpfung."
+                "ein Kauf mit Erstattung, eine geteilte Ausgabe, eine Rückzahlung, "
+                "ein Abzug oder eine Einnahme mit Abzug. Löse zuerst die Verknüpfung."
             )
         others = [
             correction
@@ -151,6 +164,7 @@ class LedgerService:
             repayments=tuple(
                 r for r in self._repayments.load() if r.transaction_id in details
             ),
+            deductions=tuple(valid_parts(self._deductions.load(), details)),
             details=details,
         )
 
@@ -162,3 +176,11 @@ class LedgerService:
             for assignment in self._assignments.load()
             if assignment.category_id in category_ids
         }
+
+
+def find_entry(entries: Iterable[LedgerEntry], transaction_id: str) -> LedgerEntry:
+    """Return the entry of a transaction. Raise InvalidInputError if it is gone."""
+    for entry in entries:
+        if entry.transaction.id == transaction_id:
+            return entry
+    raise InvalidInputError("Den Umsatz gibt es nicht mehr.")

@@ -174,6 +174,11 @@ class SharingService:
             )
         if entry.kind not in (EntryKind.INCOME, EntryKind.REPAYMENT):
             raise InvalidInputError("Eine Rückzahlung muss eine Einnahme sein.")
+        if entry.has_deductions:
+            raise InvalidInputError(
+                "Diese Einnahme verringert ein Abzug. Löse zuerst den Abzug, wenn sie "
+                "eine Rückzahlung ist."
+            )
         person = _find_person(self._people.load(), person_id)
         if person.group_id != group_id:
             raise InvalidInputError("Die Person gehört nicht zur Gruppe.")
