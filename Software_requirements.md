@@ -101,7 +101,6 @@ The data model must support own shares from the start, because analyses and enve
 ## usability
 - hot key for adding to group
 - add transaction menu in group, where multiple transactions can be selected and split simultaneously
-- delete transactions
 - SQL style query to modify multiple transactions at once, e.g. "set category to X where category is Y and amount > 100"
 - make entries in "umsätz" copyable, for example the user wants to copy the description of a transaction
 

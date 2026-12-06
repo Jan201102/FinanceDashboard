@@ -8,6 +8,7 @@ from finance_dashboard.backend.application.analysis_service import AnalysisServi
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.analysis import (
+    Contribution,
     MainSpending,
     PartSpending,
     Period,
@@ -139,3 +140,43 @@ def test_income_in_period_and_accounts(service, period, account_ids, income):
 
 def test_latest_booking_date(service):
     assert service.latest_booking_date() == date(2025, 9, 1)
+
+
+def counted(contributions):
+    return [(c.entry.transaction.id, c.amount) for c in contributions]
+
+
+def test_contributions_make_up_the_spending_of_a_category(service):
+    august = service.contributions(Period(2025, 8), "fun", {"giro"})
+    assert counted(august) == [
+        ("shoes-back", Decimal("-60.00")),
+        ("shoes", Decimal("60.00")),
+    ]
+    for period in (Period(2025, 7), Period(2025, 8), Period(2025)):
+        for main in service.spending(period):
+            for part in main.parts:
+                total = sum(
+                    (c.amount for c in service.contributions(period, part.category.id)),
+                    Decimal(0),
+                )
+                assert total == part.amount
+
+
+def test_refund_of_an_earlier_purchase_counts_on_the_purchase_day(service):
+    july = service.contributions(Period(2025, 7), "fun", {"giro"})
+    assert counted(july) == [
+        ("tv-back", Decimal("-100.00")),
+        ("old-tv", Decimal("300.00")),
+    ]
+    assert isinstance(july[0], Contribution)
+    assert july[0].count_days == (date(2025, 7, 10),)
+
+
+def test_contributions_follow_the_accounts_and_list_unassigned(service):
+    assert counted(service.contributions(Period(2025, 8), "fun", {"card"})) == [
+        ("other-account", Decimal("9.00"))
+    ]
+    assert counted(service.contributions(Period(2025, 8), None, {"giro"})) == [
+        ("open", Decimal("12.50"))
+    ]
+    assert service.contributions(Period(2025, 8), "income") == []

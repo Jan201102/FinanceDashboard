@@ -1,4 +1,5 @@
-"""Groups, their people and what they owe the user (GRP-1, GRP-5)."""
+"""Groups, their people, what they owe the user and the transactions that make up
+those debts (GRP-1, GRP-5)."""
 
 from collections.abc import Callable
 from functools import partial
@@ -9,8 +10,18 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QListWidget,
     QListWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
+from finance_dashboard.backend.application.account_service import AccountService
+from finance_dashboard.backend.application.categorization_service import (
+    CategorizationService,
+)
+from finance_dashboard.backend.application.category_service import CategoryService
+from finance_dashboard.backend.application.deduction_service import DeductionService
+from finance_dashboard.backend.application.ledger_service import LedgerService
+from finance_dashboard.backend.application.refund_service import RefundService
 from finance_dashboard.backend.application.sharing_service import (
     GroupDetails,
     SharingService,
@@ -20,18 +31,36 @@ from finance_dashboard.frontend.design.display import Card, EmptyState, label
 from finance_dashboard.frontend.design.tokens import Space
 from finance_dashboard.frontend.dialogs import confirm_delete, run_dialog, try_action
 from finance_dashboard.frontend.name_dialog import NameDialog
+from finance_dashboard.frontend.presenters.formatting import format_transaction_count
 from finance_dashboard.frontend.presenters.sharing import DEBT_COLUMNS, debt_summary
+from finance_dashboard.frontend.presenters.transactions import create_rows
 from finance_dashboard.frontend.table import RowTable
+from finance_dashboard.frontend.transaction_actions import TransactionActions
+from finance_dashboard.frontend.transaction_table import TransactionTable
 from finance_dashboard.frontend.view import View, row
 
 GROUP_ROLE = Qt.ItemDataRole.UserRole
+# Longer lists of transactions scroll inside their card.
+MAX_TRANSACTION_ROWS = 15
 
 
 class GroupsView(View):
-    def __init__(self, sharing: SharingService) -> None:
+    def __init__(
+        self,
+        accounts: AccountService,
+        ledger: LedgerService,
+        categories: CategoryService,
+        categorization: CategorizationService,
+        refunds: RefundService,
+        deductions: DeductionService,
+        sharing: SharingService,
+    ) -> None:
         super().__init__("Gruppen")
         self.create_button = Button("Gruppe &anlegen", Variant.PRIMARY, "plus")
         self.set_main_action(self.create_button)
+        self._accounts = accounts
+        self._ledger = ledger
+        self._categories = categories
         self._sharing = sharing
         self._groups: list[GroupDetails] = []
 
@@ -48,10 +77,23 @@ class GroupsView(View):
         self.debt_table.setSelectionMode(
             QAbstractItemView.SelectionMode.SingleSelection
         )
+        # The same table and actions as in the transaction list.
+        self.transactions_title = label("", "heading")
+        self.transaction_table = TransactionTable(categorization)
+        self.actions_button = TransactionActions(
+            self.transaction_table, ledger, categories, refunds, deductions, sharing
+        )
+        self.count_label = label("", "muted")
+        self.no_transactions_label = label(
+            "Noch keine Umsätze in dieser Gruppe. Teile eine Ausgabe unter „Umsätze“ "
+            "mit „Mit Gruppe teilen“.",
+            "muted",
+            wrap=True,
+        )
         self.content = QHBoxLayout()
         self.content.setSpacing(Space.L)
         self.content.addWidget(self._create_group_card(), 1)
-        self.content.addWidget(self._create_people_card(), 3)
+        self.content.addWidget(self._create_group_details(), 3)
         self.empty_card = self._create_empty_card()
         self.body.addLayout(self.content, 1)
         self.body.addWidget(self.empty_card, 1)
@@ -66,6 +108,8 @@ class GroupsView(View):
             lambda _: try_action(self, self._show_group)
         )
         self.debt_table.selectionModel().selectionChanged.connect(self._update_buttons)
+        self.transaction_table.data_changed.connect(self.data_changed)
+        self.actions_button.data_changed.connect(self.data_changed)
 
     def refresh(self) -> None:
         selected = self._selected_group()
@@ -93,6 +137,27 @@ class GroupsView(View):
         card = Card()
         card.add(row(self.rename_group_button, self.delete_group_button))
         card.add(self.group_list)
+        return card
+
+    def _create_group_details(self) -> QWidget:
+        """The people of the group above its transactions."""
+        details = QWidget()
+        layout = QVBoxLayout(details)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(Space.L)
+        layout.addWidget(self._create_people_card())
+        layout.addWidget(self._create_transactions_card())
+        layout.addStretch()
+        return details
+
+    def _create_transactions_card(self) -> Card:
+        card = Card()
+        card.add(self.transactions_title)
+        toolbar = row(self.transaction_table.category_button, self.actions_button)
+        toolbar.addWidget(self.count_label)
+        card.add(toolbar)
+        card.add(self.transaction_table)
+        card.add(self.no_transactions_label)
         return card
 
     def _create_people_card(self) -> Card:
@@ -133,15 +198,33 @@ class GroupsView(View):
         details = self._selected_group()
         if details is None:
             self.debt_table.set_rows([])
+            self.transaction_table.set_rows([])
             self._update_buttons()
             return
         debts = self._sharing.debts(details.group.id)
         self.people_title.setText(f"Personen in „{details.group.name}“")
         self.debt_table.set_rows(debts)
+        self.debt_table.fit_to_rows()
         self.summary_label.setText(
             debt_summary(debts) if debts else "Füge die erste Person hinzu."
         )
+        self._show_transactions(details)
         self._update_buttons()
+
+    def _show_transactions(self, details: GroupDetails) -> None:
+        ids = self._sharing.transaction_ids(details.group.id)
+        entries = [e for e in self._ledger.entries() if e.transaction.id in ids]
+        categories = self._categories.categories()
+        rows = create_rows(entries, self._accounts.accounts(), categories)
+        self.transactions_title.setText(f"Umsätze in „{details.group.name}“")
+        self.transaction_table.show_transactions(rows, categories)
+        self.transaction_table.fit_to_rows(MAX_TRANSACTION_ROWS)
+        self.count_label.setText(format_transaction_count(len(rows)))
+        self.actions_button.update_actions()
+        has_rows = bool(rows)
+        self.transaction_table.setVisible(has_rows)
+        self.count_label.setVisible(has_rows)
+        self.no_transactions_label.setVisible(not has_rows)
 
     def _update_buttons(self) -> None:
         has_group = self._selected_group() is not None

@@ -13,7 +13,12 @@ from finance_dashboard.backend.application.import_service import (
     PreviewRow,
 )
 from finance_dashboard.backend.domain.accounts import Account
-from finance_dashboard.backend.domain.analysis import MainSpending, PartSpending, Period
+from finance_dashboard.backend.domain.analysis import (
+    Contribution,
+    MainSpending,
+    PartSpending,
+    Period,
+)
 from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.envelopes import Envelope, EnvelopeStatus
 from finance_dashboard.backend.domain.ledger import EntryKind, create_ledger
@@ -26,6 +31,8 @@ from finance_dashboard.frontend.presenters.accounts import (
     delete_consequence,
 )
 from finance_dashboard.frontend.presenters.analysis import (
+    contribution_kind,
+    contribution_title,
     PartRow,
     create_overview,
     part_rows,
@@ -210,8 +217,8 @@ def test_parts_name_the_spending_without_subcategory():
         (PartSpending(HOME, Decimal("50")), PartSpending(RENT, Decimal("800"))),
     )
     assert part_rows(spending) == [
-        PartRow("Miete", Decimal("800")),
-        PartRow("Ohne Unterkategorie", Decimal("50")),
+        PartRow("Miete", Decimal("800"), "rent"),
+        PartRow("Ohne Unterkategorie", Decimal("50"), "home"),
     ]
 
 
@@ -365,3 +372,34 @@ def test_candidates_show_the_category_of_their_purchase():
         ("rent", "Wohnen › Miete"),
         ("open", "Nicht zugeordnet"),
     ]
+
+
+def test_contribution_names_its_kind_and_the_purchase_of_a_refund():
+    entries = create_ledger(
+        [
+            transaction("buy", amount="-60.00", day=10, month=7),
+            transaction("back", amount="25.00", day=12),
+            transaction("dinner", amount="-90.00"),
+        ],
+        set(),
+        {"buy": "rent"},
+        {"back": [("buy", Decimal("25.00"))]},
+        own_amounts={"dinner": Decimal("-30.00")},
+    )
+    buy, back, dinner = entries
+    assert contribution_kind(Contribution(buy, Decimal(60), (date(2025, 7, 10),))) == (
+        "Ausgabe"
+    )
+    assert contribution_kind(
+        Contribution(dinner, Decimal(30), (date(2025, 8, 15),))
+    ) == ("Ausgabe (geteilt)")
+    assert contribution_kind(
+        Contribution(back, Decimal(-25), (date(2025, 7, 10),))
+    ) == ("Erstattung für Kauf vom 10.07.2025")
+    two_days = (date(2025, 7, 10), date(2025, 7, 20))
+    assert contribution_kind(Contribution(back, Decimal(-25), two_days)) == (
+        "Erstattung für 2 Käufe"
+    )
+    assert contribution_title("Miete", Period(2025), Decimal("35")) == (
+        "Miete im Zeitraum 2025: 35,00 €"
+    )

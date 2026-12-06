@@ -6,9 +6,10 @@ from decimal import Decimal
 from uuid import uuid4
 
 from finance_dashboard.backend.application.errors import InvalidInputError
-from finance_dashboard.backend.application.ledger_service import LedgerService
+from finance_dashboard.backend.application.ledger_service import LedgerService, Links
 from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.domain.ledger import EntryKind
+from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.backend.domain.sharing import (
     CENT,
     SELF,
@@ -29,6 +30,23 @@ SELF_NAME = "Ich"
 class GroupDetails:
     group: Group
     people: tuple[Person, ...]
+
+
+@dataclass(frozen=True)
+class GroupLinks:
+    """Everything that links transactions to one group, without deleted ones."""
+
+    shares: tuple[ExpenseShare, ...]
+    refunds: tuple[RefundPart, ...]
+    """The refund parts of the shared purchases, which reduce the shares (GRP-5)."""
+    repayments: tuple[Repayment, ...]
+
+    def transaction_ids(self) -> set[str]:
+        return (
+            {share.transaction_id for share in self.shares}
+            | {part.refund_id for part in self.refunds}
+            | {repayment.transaction_id for repayment in self.repayments}
+        )
 
 
 class SharingService:
@@ -201,25 +219,35 @@ class SharingService:
     def debts(self, group_id: str) -> list[Debt]:
         """Return what each person of the group still owes the user."""
         links = self._ledger.links()
-        shares = [
-            s
-            for s in self._shares.load()
-            if s.group_id == group_id and s.transaction_id in links.details
-        ]
-        purchase_ids = {share.transaction_id for share in shares}
+        group = self._group_links(links, group_id)
         parts = links.refund_parts()
         refunded = total_by_person(
-            parts[(r.refund_id, r.purchase_id)]
-            for r in links.refunds
-            if r.purchase_id in purchase_ids
+            parts[(r.refund_id, r.purchase_id)] for r in group.refunds
         )
         repaid = total_by_person(
             {r.person_id: links.details[r.transaction_id].amount}
-            for r in links.repayments
-            if r.group_id == group_id
+            for r in group.repayments
         )
         people = [p for p in self._people.load() if p.group_id == group_id]
-        return debts(people, shares, refunded, repaid)
+        return debts(people, group.shares, refunded, repaid)
+
+    def transaction_ids(self, group_id: str) -> set[str]:
+        """Return the IDs of the transactions that make up the debts of the group:
+        its shared expenses, their refunds and the repayments."""
+        return self._group_links(self._ledger.links(), group_id).transaction_ids()
+
+    def _group_links(self, links: Links, group_id: str) -> GroupLinks:
+        shares = tuple(
+            s
+            for s in self._shares.load()
+            if s.group_id == group_id and s.transaction_id in links.details
+        )
+        purchase_ids = {share.transaction_id for share in shares}
+        return GroupLinks(
+            shares,
+            tuple(r for r in links.refunds if r.purchase_id in purchase_ids),
+            tuple(r for r in links.repayments if r.group_id == group_id),
+        )
 
     def _remove_stale_links(
         self, matches: Callable[[ExpenseShare | Repayment], bool]

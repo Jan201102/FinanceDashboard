@@ -2,6 +2,7 @@
 
 from collections.abc import Iterable
 from functools import partial
+from typing import Protocol
 
 from PySide6.QtCore import QPoint, Qt, Signal
 
@@ -9,16 +10,25 @@ from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.domain.categories import Category
+from finance_dashboard.backend.domain.ledger import LedgerEntry
 from finance_dashboard.frontend.category_button import CategoryButton
 from finance_dashboard.frontend.dialogs import try_action
-from finance_dashboard.frontend.presenters.transactions import (
-    TRANSACTION_COLUMNS,
-    TransactionRow,
-)
+from finance_dashboard.frontend.presenters.columns import Column
+from finance_dashboard.frontend.presenters.transactions import TRANSACTION_COLUMNS
 from finance_dashboard.frontend.table import RowTable
 
 
-class TransactionTable(RowTable[TransactionRow]):
+class TransactionLike(Protocol):
+    """A row of a transaction, as in the transaction list or in an analysis."""
+
+    @property
+    def id(self) -> str: ...
+
+    @property
+    def entry(self) -> LedgerEntry: ...
+
+
+class TransactionTable[R: TransactionLike](RowTable[R]):
     """The category menu opens with the category button or a right click.
 
     The view that contains the table places the button.
@@ -26,8 +36,12 @@ class TransactionTable(RowTable[TransactionRow]):
 
     data_changed = Signal()
 
-    def __init__(self, categorization: CategorizationService) -> None:
-        super().__init__(TRANSACTION_COLUMNS, row_id=lambda row: row.id)
+    def __init__(
+        self,
+        categorization: CategorizationService,
+        columns: tuple[Column[R], ...] = TRANSACTION_COLUMNS,  # type: ignore[assignment]
+    ) -> None:
+        super().__init__(columns, row_id=lambda row: row.id)
         self._categorization = categorization
         self.category_button = CategoryButton()
         self.enable_sorting(0, Qt.SortOrder.DescendingOrder)
@@ -39,7 +53,7 @@ class TransactionTable(RowTable[TransactionRow]):
         self._update_button()
 
     def show_transactions(
-        self, rows: Iterable[TransactionRow], categories: Iterable[Category]
+        self, rows: Iterable[R], categories: Iterable[Category]
     ) -> None:
         self.category_button.set_categories(categories)
         self.set_rows(rows)

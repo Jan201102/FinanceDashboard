@@ -12,7 +12,7 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QKeyEvent
+from PySide6.QtGui import QColor, QKeyEvent, QResizeEvent
 
 from finance_dashboard.frontend.design.tables import (
     AMOUNT_ALIGNMENT,
@@ -185,6 +185,9 @@ class RowTable[T](DataTable):
             self.clicked.connect(lambda index: self._model.toggle(index.row()))
             self._model.checked_changed.connect(self.checked_changed)
         self._is_checkable = checkable
+        # Whether the height follows the rows, and up to how many (None for all).
+        self._fits_rows = False
+        self._max_rows: int | None = None
         for position, width in enumerate(widths):
             self.setColumnWidth(position, width)
 
@@ -227,10 +230,34 @@ class RowTable[T](DataTable):
             self._set_current(new_ids.index(current_id), column)
         self._select_ids(selected_ids)
 
-    def fit_to_rows(self) -> None:
-        """Take only the height of the rows, for short tables inside a card."""
-        rows = self._model.rowCount() * self.verticalHeader().defaultSectionSize()
-        self.setFixedHeight(self.horizontalHeader().sizeHint().height() + rows + 2)
+    def fit_to_rows(self, max_rows: int | None = None) -> None:
+        """Take only the height of the rows, for short tables inside a card. Beyond
+        max_rows, the table scrolls.
+
+        If the columns are wider than the table, the height includes the horizontal
+        scroll bar, so that it does not cover the last row. It is updated on resizing.
+        """
+        self._fits_rows = True
+        self._max_rows = max_rows
+        self._fit_height()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if self._fits_rows and event.size().width() != event.oldSize().width():
+            self._fit_height()
+
+    def _fit_height(self) -> None:
+        count = self._model.rowCount()
+        width = self.width() - 2
+        if self._max_rows is not None and count > self._max_rows:
+            count = self._max_rows
+            # The rows scroll, and their scroll bar takes width from the columns.
+            width -= self.verticalScrollBar().sizeHint().width()
+        height = self.horizontalHeader().sizeHint().height() + 2
+        height += count * self.verticalHeader().defaultSectionSize()
+        if self.horizontalHeader().length() > width:
+            height += self.horizontalScrollBar().sizeHint().height()
+        self.setFixedHeight(height)
 
     def enable_sorting(
         self, column: int = -1, order: Qt.SortOrder = Qt.SortOrder.AscendingOrder

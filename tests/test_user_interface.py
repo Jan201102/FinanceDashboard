@@ -17,6 +17,7 @@ from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.domain.analysis import Period
 from finance_dashboard.backend.domain.ledger import EntryKind
+from finance_dashboard.backend.domain.sharing import SELF
 from finance_dashboard.composition import create_repositories, create_services
 from finance_dashboard.frontend.account_dialog import AccountDialog
 from finance_dashboard.frontend.charts import available_charts
@@ -1244,3 +1245,154 @@ def test_checks_of_a_table_survive_new_rows_and_sorting(qapp):
     assert table.model().index(0, 0).data(Qt.ItemDataRole.CheckStateRole) == (
         Qt.CheckState.Checked
     )
+
+
+def test_part_lists_its_transactions_and_can_change_their_category(
+    window, services, purchase_and_refund
+):
+    refund = purchase_and_refund[Decimal("25.00")].transaction.id
+    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
+    services.refunds.link(refund, {purchase: Decimal("25.00")})
+    categories = {c.name: c.id for c in services.categories.categories()}
+    window.accounts_view.data_changed.emit()
+    view = window.analysis_view
+    window.show_view(view)
+    view.period_switcher.moved.emit(-1)  # July, the month of the purchase
+    view.select(categories["Konsum"])
+    assert view.transactions_card.isHidden()
+
+    # Clicking the part shows the purchase and the refund that count in it.
+    view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
+    table = view.transactions_table
+    assert not view.transactions_card.isHidden()
+    assert view.transactions_title.text().startswith("Konsum im Zeitraum Juli 2025")
+    assert {row_.id for row_ in table.rows()} == {purchase, refund}
+    assert not view.refund_hint.isHidden()
+
+    # A refund takes the category of its purchase.
+    position = [row_.id for row_ in table.rows()].index(refund)
+    table.selectRow(position)
+    assert not table.category_button.isEnabled()
+
+    # Clicking the part again hides the transactions.
+    view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
+    assert view.transactions_card.isHidden()
+    view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
+
+    # The purchase moves to another category, and its refund with it.
+    table.selectRow([row_.id for row_ in table.rows()].index(purchase))
+    table.category_button.category_chosen.emit(categories["Wohnen"])
+    assert view.detail_card.isHidden()
+    assert view.transactions_card.isHidden()
+    view.select(categories["Wohnen"])
+    view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
+    assert {row_.id for row_ in table.rows()} == {purchase, refund}
+
+
+def test_choosing_another_main_category_hides_the_transactions(
+    window, services, purchase_and_refund
+):
+    categories = {c.name: c.id for c in services.categories.categories()}
+    view = window.analysis_view
+    window.show_view(view)
+    view.select(categories["Wohnen"])
+    view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
+    assert not view.transactions_card.isHidden()
+    assert view.refund_hint.isHidden()
+    view.select(None)
+    assert view.transactions_card.isHidden()
+    view.select(categories["Wohnen"])
+    assert view.transactions_card.isHidden()
+
+
+def test_group_lists_its_transactions_with_the_actions_of_the_list(
+    window, services, purchase_and_refund
+):
+    purchase = purchase_and_refund[Decimal("-60.00")].transaction.id
+    repayment = purchase_and_refund[Decimal("25.00")].transaction.id
+    flat = services.sharing.create_group("WG")
+    erika = services.sharing.add_person(flat.id, "Erika")
+    services.sharing.create_group("Urlaub")
+    services.sharing.share(purchase, flat.id, [SELF, erika.id])
+    services.sharing.repay(repayment, flat.id, erika.id)
+    view = window.groups_view
+    window.show_view(view)
+    window.accounts_view.data_changed.emit()
+
+    view.group_list.setCurrentRow(0)
+    assert view.transactions_title.text() == "Umsätze in „WG“"
+    rows = {row_.id: row_ for row_ in view.transaction_table.rows()}
+    assert set(rows) == {purchase, repayment}
+    assert rows[repayment].entry.kind is EntryKind.REPAYMENT
+    assert view.no_transactions_label.isHidden()
+    assert [debt.open for debt in view.debt_table.rows()] == [Decimal("5.00")]
+
+    view.group_list.setCurrentRow(1)
+    assert view.transaction_table.isHidden()
+    assert not view.no_transactions_label.isHidden()
+
+    # Unsharing through the actions of the card removes the purchase and its debt.
+    view.group_list.setCurrentRow(0)
+    position = [row_.id for row_ in view.transaction_table.rows()].index(purchase)
+    view.transaction_table.selectRow(position)
+    assert view.actions_button.unshare_action.isEnabled()
+    view.actions_button.unshare_action.trigger()
+    assert [row_.id for row_ in view.transaction_table.rows()] == [repayment]
+    assert [debt.open for debt in view.debt_table.rows()] == [Decimal("-25.00")]
+
+
+def test_double_click_on_a_part_keeps_its_transactions_open(
+    window, services, purchase_and_refund
+):
+    categories = {c.name: c.id for c in services.categories.categories()}
+    view = window.analysis_view
+    window.show_view(view)
+    view.select(categories["Wohnen"])
+    index = view.detail_table.model().index(0, 0)
+    view.detail_table.selectRow(0)
+    view.detail_table.clicked.emit(index)
+    view.detail_table.activated.emit(index)
+    assert not view.transactions_card.isHidden()
+
+    # After reloading, the part is still highlighted, so a click hides it.
+    view.period_switcher.moved.emit(-1)
+    view.period_switcher.moved.emit(1)
+    assert [part.name for part in view.detail_table.selected_rows()] == [
+        "Ohne Unterkategorie"
+    ]
+    view.detail_table.clicked.emit(index)
+    assert view.transactions_card.isHidden()
+
+
+def test_failing_transactions_of_a_part_are_reported(
+    window, services, purchase_and_refund, monkeypatch
+):
+    categories = {c.name: c.id for c in services.categories.categories()}
+    view = window.analysis_view
+    window.show_view(view)
+    view.select(categories["Wohnen"])
+    view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
+
+    def fail(*args):
+        raise StorageError("Die Datei ist gesperrt.")
+
+    messages = []
+    monkeypatch.setattr(services.analysis, "contributions", fail)
+    monkeypatch.setattr(
+        QMessageBox, "warning", lambda parent, title, text, *args: messages.append(text)
+    )
+    view.select(categories["Wohnen"])
+    assert messages == ["Die Datei ist gesperrt."]
+
+
+def test_fitted_table_leaves_room_for_both_scroll_bars(qapp):
+    columns = tuple(Column(f"Spalte {i}", str, 100) for i in range(5))
+    table = RowTable(columns)
+    table.resize(520, 300)
+    table.set_rows(range(20))
+    table.fit_to_rows(max_rows=5)
+    header = table.horizontalHeader().sizeHint().height()
+    rows = 5 * table.verticalHeader().defaultSectionSize()
+    # 500 px of columns fit into 518 px, but not beside the vertical scroll bar.
+    bar = table.horizontalScrollBar().sizeHint().height()
+    assert table.height() == header + rows + 2 + bar

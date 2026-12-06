@@ -58,7 +58,12 @@ class MainWindow(QMainWindow):
             services.categories,
             services.categorization,
         )
-        self.analysis_view = AnalysisView(services.accounts, services.analysis)
+        self.analysis_view = AnalysisView(
+            services.accounts,
+            services.analysis,
+            services.categories,
+            services.categorization,
+        )
         self.categories_view = CategoriesView(
             services.categories, services.categorization, services.envelopes
         )
@@ -68,7 +73,15 @@ class MainWindow(QMainWindow):
             services.envelopes,
             services.categories,
         )
-        self.groups_view = GroupsView(services.sharing)
+        self.groups_view = GroupsView(
+            services.accounts,
+            services.ledger,
+            services.categories,
+            services.categorization,
+            services.refunds,
+            services.deductions,
+            services.sharing,
+        )
         self.accounts_view = AccountsView(services.accounts)
         entries: list[tuple[str, str, View]] = [
             ("list", "Umsätze", self.transactions_view),

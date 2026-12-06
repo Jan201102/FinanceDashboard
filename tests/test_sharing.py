@@ -241,6 +241,28 @@ def test_shared_and_refunded_transactions_are_linked(setup):
     assert linked == {"dinner", "hotel", "hotel-back", "from-erika"}
 
 
+def test_transactions_of_a_group_make_up_its_debts(setup):
+    setup.service.share("hotel", setup.trip.id, [SELF, setup.erika.id])
+    setup.service.share("dinner", setup.trip.id, [SELF, setup.max.id])
+    setup.refunds.save(
+        [
+            RefundPart("hotel-back", "hotel", Decimal("20.00")),
+            RefundPart("hotel-back", "rent", Decimal("10.00")),
+        ]
+    )
+    setup.service.repay("from-erika", setup.trip.id, setup.erika.id)
+    flat = setup.service.create_group("WG")
+    assert setup.service.transaction_ids(setup.trip.id) == {
+        "hotel",
+        "dinner",
+        "hotel-back",
+        "from-erika",
+    }
+    assert setup.service.transaction_ids(flat.id) == set()
+    setup.transactions.save(t for t in setup.transactions.items if t.id != "dinner")
+    assert "dinner" not in setup.service.transaction_ids(setup.trip.id)
+
+
 @pytest.mark.parametrize("name", [" ", "erika", "ICH"])
 def test_rejects_invalid_person_name(setup, name):
     with pytest.raises(InvalidInputError):

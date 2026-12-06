@@ -75,7 +75,7 @@ TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
         is_right_aligned=True,
     ),
     Column("Konto", lambda row: row.account_name, 120),
-    Column("Art", lambda row: _kind_name(row.entry), 140),
+    Column("Art", lambda row: kind_name(row.entry), 140),
     Column(
         "Valuta",
         lambda row: format_date(row.details.value_date),
@@ -96,7 +96,7 @@ def describe_payment(entry: LedgerEntry) -> str:
     )
 
 
-def _kind_name(entry: LedgerEntry) -> str:
+def kind_name(entry: LedgerEntry) -> str:
     name = KIND_NAMES[entry.kind]
     return f"{name} (geteilt)" if entry.is_shared else name
 

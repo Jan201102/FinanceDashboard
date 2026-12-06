@@ -7,7 +7,11 @@ from fakes import InMemoryRepository, transaction
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.domain.accounts import Account
-from finance_dashboard.backend.domain.analysis import Period, spending_by_category
+from finance_dashboard.backend.domain.analysis import (
+    Period,
+    contributions,
+    spending_by_category,
+)
 from finance_dashboard.backend.domain.categories import Assignment, Category
 from finance_dashboard.backend.domain.ledger import EntryKind, EntryPart
 from finance_dashboard.backend.domain.refunds import RefundPart
@@ -167,3 +171,41 @@ def test_account_filter_keeps_only_the_parts_of_its_purchases(health):
     assert spending_by_category(entries.values(), Period(2025, 8)) == {
         "dr": Decimal("5.00")
     }
+
+
+def test_refund_of_several_purchases_contributes_its_part_to_each(health):
+    parts = contributions(health.entries(), Period(2025, 8), "drugs")
+    assert [(c.entry.transaction.id, c.amount) for c in parts] == [
+        ("insurance", Decimal("-15.00")),
+        ("pharmacy", Decimal("20.00")),
+    ]
+
+
+def test_refund_of_two_purchases_in_one_category_is_one_contribution():
+    service = LedgerService(
+        InMemoryRepository(Account("giro", "Girokonto")),
+        InMemoryRepository(
+            transaction("first", amount="-20.00", day=3, month=7),
+            transaction("second", amount="-30.00", day=20, month=7),
+            transaction("insurance", amount="40.00", day=5),
+        ),
+        InMemoryRepository(),
+        InMemoryRepository(Category("drugs", "Medikamente")),
+        InMemoryRepository(
+            Assignment("first", "drugs", True), Assignment("second", "drugs", True)
+        ),
+        InMemoryRepository(
+            RefundPart("insurance", "first", Decimal("15.00")),
+            RefundPart("insurance", "second", Decimal("25.00")),
+        ),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        InMemoryRepository(),
+    )
+    year = contributions(service.entries(), Period(2025), "drugs")
+    assert [(c.entry.transaction.id, c.amount) for c in year] == [
+        ("insurance", Decimal("-40.00")),
+        ("second", Decimal("30.00")),
+        ("first", Decimal("20.00")),
+    ]
+    assert year[0].count_days == (date(2025, 7, 3), date(2025, 7, 20))

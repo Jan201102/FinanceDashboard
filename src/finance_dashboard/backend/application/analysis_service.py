@@ -7,8 +7,10 @@ from decimal import Decimal
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import Repository
 from finance_dashboard.backend.domain.analysis import (
+    Contribution,
     MainSpending,
     Period,
+    contributions,
     income_total,
     spending_by_category,
     spending_by_main,
@@ -27,6 +29,16 @@ class AnalysisService:
         """Return the own spending per main category in the given accounts (ANA-1)."""
         spending = spending_by_category(self._ledger.entries(account_ids), period)
         return spending_by_main(spending, self._categories.load())
+
+    def contributions(
+        self,
+        period: Period,
+        category_id: str | None,
+        account_ids: Collection[str] | None = None,
+    ) -> list[Contribution]:
+        """Return the transactions that make up the spending of one category, without
+        its subcategories. None stands for unassigned."""
+        return contributions(self._ledger.entries(account_ids), period, category_id)
 
     def income(
         self, period: Period, account_ids: Collection[str] | None = None
