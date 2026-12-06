@@ -48,6 +48,18 @@ The app follows the light or dark theme of your system.
 
 ## Installation
 
+### Windows: start with a double-click
+
+1. Install [Python](https://www.python.org/downloads/) 3.12 or newer. In the installer, tick **Add python.exe to PATH**.
+2. Download this project: on GitHub, click **Code** > **Download ZIP** and extract it, or clone it with Git.
+3. Double-click `FinanceDashboard.bat` in the project folder.
+
+The first start installs the app into the folder `.venv` and takes a few minutes. Later starts open the app right away. To find it more easily, right-click `FinanceDashboard.bat` and choose **Send to** > **Desktop (create shortcut)**.
+
+If dependencies change in a new version, delete the folder `.venv` once; the next start installs them again.
+
+### With the command line
+
 You need [Python](https://www.python.org/downloads/) 3.12 or newer and [Git](https://git-scm.com/downloads). The commands below are for Windows PowerShell. On macOS and Linux, use `python3` instead of `py`, and `.venv/bin/` instead of `.venv\Scripts\`.
 
 ```powershell
@@ -58,6 +70,8 @@ py -m venv .venv
 ```
 
 ## Running the app
+
+Double-click `FinanceDashboard.bat`, or run:
 
 ```powershell
 .venv\Scripts\python -m finance_dashboard
@@ -87,7 +101,7 @@ Each bank format is one small Python module, and the app finds new modules autom
    > Add an import format for the CSV export of Musterbank. Here is the header and one row with the values changed: `…`
 
    Give the agent only the column header and the shape of a row, with made-up values. Do not give it your real transactions, and never commit them.
-4. The agent writes the module and its tests and runs them. Restart the app: the new format appears in the import dialog.
+4. The agent writes the module and its tests and runs them. Restart the app, for example with `FinanceDashboard.bat`: the new format appears in the import dialog.
 
 If you use Claude Code, the project agent `backend-developer` in `.claude/agents/` is suited for this task.
 
