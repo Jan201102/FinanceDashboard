@@ -23,7 +23,7 @@ After that, plain Qt widgets such as `QLineEdit`, `QCheckBox` and `QTabWidget` a
 | `display.py` | `label`, `amount_label`, `Card`, `Divider`, `StatTile`, `Badge`, `Banner`, `EmptyState`, `Meter`, `EnvelopeCard` |
 | `navigation.py` | `Sidebar`, `PeriodSwitcher` |
 | `tables.py` | `DataTable`, `category_dot` |
-| `charts.py` | `CategoryChart` |
+| `charts.py` | `CategoryChart` (with an optional outer ring of subcategories in their category's color, mixed more toward the card color for each further part) |
 | `dialogs.py` | `DeleteDialog` |
 | `formatting.py` | `format_amount`, `format_month` |
 
