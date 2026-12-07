@@ -1,7 +1,8 @@
-"""Access to the ledger and correction of transfers."""
+"""Access to the ledger, correction of transfers and settlement dates."""
 
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from finance_dashboard.backend.application.errors import InvalidInputError
@@ -10,10 +11,15 @@ from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.categories import Assignment, Category
 from finance_dashboard.backend.domain.deductions import (
     DeductionPart,
-    accounts_by_deduction,
+    parts_by_deduction,
     valid_parts,
 )
-from finance_dashboard.backend.domain.ledger import LedgerEntry, create_ledger
+from finance_dashboard.backend.domain.ledger import (
+    EntryKind,
+    LedgerEntry,
+    SettlementDate,
+    create_ledger,
+)
 from finance_dashboard.backend.domain.refunds import (
     RefundPart,
     resolve_amounts,
@@ -102,6 +108,7 @@ class LedgerService:
         shares: Repository[ExpenseShare],
         repayments: Repository[Repayment],
         deductions: Repository[DeductionPart],
+        settlement_dates: Repository[SettlementDate],
     ) -> None:
         self._accounts = accounts
         self._transactions = transactions
@@ -112,6 +119,7 @@ class LedgerService:
         self._shares = shares
         self._repayments = repayments
         self._deductions = deductions
+        self._settlement_dates = settlement_dates
 
     def entries(self, account_ids: Collection[str] | None = None) -> list[LedgerEntry]:
         """Return the entries that count for the given accounts, or for all for None.
@@ -138,10 +146,11 @@ class LedgerService:
             own_amounts=own_amounts(links.shares),
             repayment_ids={r.transaction_id for r in links.repayments},
             linked_ids=linked_ids,
-            deduction_accounts=accounts_by_deduction(
-                links.deductions, {t.id: t.account_id for t in transactions}
-            ),
+            deductions=parts_by_deduction(links.deductions),
             deducted_ids={part.income_id for part in links.deductions},
+            settlement_dates={
+                s.transaction_id: s.day for s in self._settlement_dates.load()
+            },
         )
         if account_ids is None:
             return ledger
@@ -168,6 +177,35 @@ class LedgerService:
         ]
         changed = [TransferCorrection(id_, is_transfer) for id_ in transaction_ids]
         self._transfer_corrections.save([*others, *changed])
+
+    def set_settlement_date(
+        self, transaction_ids: Collection[str], day: date | None
+    ) -> None:
+        """Let the transactions count on the day in analyses, or on their booking
+        date again for None (TRA-5). A refund counts on the day of its purchase, so
+        it can only be reset. Raise InvalidInputError for a deleted transaction."""
+        by_id = {entry.transaction.id: entry for entry in self.entries()}
+        if any(id_ not in by_id for id_ in transaction_ids):
+            raise InvalidInputError("Den Umsatz gibt es nicht mehr.")
+        entries = {id_: by_id[id_] for id_ in transaction_ids}
+        if day is not None and any(
+            entry.kind is EntryKind.REFUND for entry in entries.values()
+        ):
+            raise InvalidInputError(
+                "Eine Erstattung zählt am Verrechnungsdatum ihres Kaufs. Ändere es "
+                "beim Kauf."
+            )
+        others = [
+            s
+            for s in self._settlement_dates.load()
+            if s.transaction_id not in transaction_ids
+        ]
+        changed = [
+            SettlementDate(id_, day)
+            for id_ in transaction_ids
+            if day is not None and day != entries[id_].transaction.details.booking_date
+        ]
+        self._settlement_dates.save([*others, *changed])
 
     def links(self) -> Links:
         """Return the links set by the user, without those to deleted transactions."""

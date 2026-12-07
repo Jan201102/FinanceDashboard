@@ -23,6 +23,7 @@ from finance_dashboard.backend.adapters.storage.codecs import (
     RefundPartCodec,
     RepaymentCodec,
     SettingCodec,
+    SettlementDateCodec,
     TransactionCodec,
     TransferCorrectionCodec,
 )
@@ -57,6 +58,7 @@ from finance_dashboard.backend.domain.sharing import (
     Person,
     Repayment,
 )
+from finance_dashboard.backend.domain.ledger import SettlementDate
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
 
@@ -81,6 +83,7 @@ class Repositories:
     shares: Repository[ExpenseShare]
     repayments: Repository[Repayment]
     deductions: Repository[DeductionPart]
+    settlement_dates: Repository[SettlementDate]
 
 
 def data_directory() -> Path:
@@ -115,6 +118,9 @@ def create_repositories(directory: Path) -> Repositories:
         shares=CsvRepository(directory / "expense_shares.csv", ExpenseShareCodec()),
         repayments=CsvRepository(directory / "repayments.csv", RepaymentCodec()),
         deductions=CsvRepository(directory / "deductions.csv", DeductionPartCodec()),
+        settlement_dates=CsvRepository(
+            directory / "settlement_dates.csv", SettlementDateCodec()
+        ),
     )
 
 
@@ -130,6 +136,7 @@ def create_services(repositories: Repositories) -> Services:
         shares=repositories.shares,
         repayments=repositories.repayments,
         deductions=repositories.deductions,
+        settlement_dates=repositories.settlement_dates,
     )
     categorization = CategorizationService(
         algorithms=available_algorithms(),
@@ -150,6 +157,7 @@ def create_services(repositories: Repositories) -> Services:
                 repositories.shares,
                 repositories.repayments,
                 repositories.deductions,
+                repositories.settlement_dates,
             ],
         ),
         imports=ImportService(

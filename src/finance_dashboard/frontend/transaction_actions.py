@@ -14,14 +14,14 @@ from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.application.ports import StorageError
 from finance_dashboard.backend.application.refund_service import RefundService
 from finance_dashboard.backend.application.sharing_service import SharingService
-from finance_dashboard.backend.domain.ledger import EntryKind
+from finance_dashboard.backend.domain.ledger import EntryKind, LedgerEntry
 from finance_dashboard.frontend.deduction_dialog import DeductionDialog
 from finance_dashboard.frontend.design.controls import Button, Menu
 from finance_dashboard.frontend.design.theme import set_icon
 from finance_dashboard.frontend.dialogs import run_dialog, show_problem, try_action
-from finance_dashboard.frontend.presenters.transactions import TransactionRow
 from finance_dashboard.frontend.refund_dialog import RefundDialog
 from finance_dashboard.frontend.repayment_dialog import RepaymentDialog
+from finance_dashboard.frontend.settlement_dialog import SettlementDialog
 from finance_dashboard.frontend.share_dialog import ShareDialog
 from finance_dashboard.frontend.transaction_table import TransactionTable
 
@@ -33,7 +33,11 @@ TRANSFER_HINT = (
 
 
 class TransactionActions(Button):
-    """Button with the actions for the transactions selected in the table."""
+    """Button with the actions for the transactions selected in the table.
+
+    The rows of the table need only an id and an entry, so the button also works
+    for the transactions of an analysis.
+    """
 
     data_changed = Signal()
 
@@ -72,6 +76,9 @@ class TransactionActions(Button):
         self.unshare_action = self._add("&Teilen aufheben", "close")
         self.repay_action = self._add("Als &Rückzahlung zuordnen …", "group")
         self.unrepay_action = self._add("Rückzahlung l&ösen", "close")
+        self.menu().addSeparator()
+        self.settle_action = self._add("&Verrechnungsdatum ändern …", "calendar")
+        self.unsettle_action = self._add("Verrechnungsdatum &zurücksetzen", "close")
 
         self.mark_action.triggered.connect(lambda: self._set_transfer(True))
         self.unmark_action.triggered.connect(lambda: self._set_transfer(False))
@@ -83,6 +90,8 @@ class TransactionActions(Button):
         self.unshare_action.triggered.connect(self._unshare)
         self.repay_action.triggered.connect(self._repay)
         self.unrepay_action.triggered.connect(self._unrepay)
+        self.settle_action.triggered.connect(self._settle)
+        self.unsettle_action.triggered.connect(self._unsettle)
         table.selectionModel().selectionChanged.connect(self.update_actions)
         self.update_actions()
 
@@ -94,7 +103,10 @@ class TransactionActions(Button):
         incoming = (EntryKind.INCOME, EntryKind.TRANSFER)
         is_incoming = single is not None and single.transaction.details.amount > 0
         self.mark_action.setEnabled(
-            any(_can_be_transfer(row) and not row.is_transfer for row in rows)
+            any(
+                _can_be_transfer(row.entry) and row.entry.kind is not EntryKind.TRANSFER
+                for row in rows
+            )
         )
         self.unmark_action.setEnabled(EntryKind.TRANSFER in kinds)
         self.link_refund_action.setEnabled(
@@ -117,6 +129,11 @@ class TransactionActions(Button):
             is_incoming and single.kind in (*incoming, EntryKind.REPAYMENT)
         )
         self.unrepay_action.setEnabled(EntryKind.REPAYMENT in kinds)
+        # A refund counts on the settlement date of its purchase.
+        self.settle_action.setEnabled(bool(rows) and EntryKind.REFUND not in kinds)
+        self.unsettle_action.setEnabled(
+            any(row.entry.settlement_date is not None for row in rows)
+        )
         # Not all actions of the menu, because Qt considers separators enabled.
         actions = [a for a in self.menu().actions() if not a.isSeparator()]
         self.setEnabled(any(action.isEnabled() for action in actions))
@@ -142,7 +159,8 @@ class TransactionActions(Button):
         changed_ids = {
             row.id
             for row in self._table.selected_rows()
-            if _can_be_transfer(row) and row.is_transfer != is_transfer
+            if _can_be_transfer(row.entry)
+            and (row.entry.kind is EntryKind.TRANSFER) != is_transfer
         }
         change = partial(self._ledger.set_transfer, changed_ids, is_transfer)
         if try_action(self, change):
@@ -216,6 +234,19 @@ class TransactionActions(Button):
     def _unrepay(self) -> None:
         self._for_each(self._ids_of(EntryKind.REPAYMENT), self._sharing.unrepay)
 
+    def _settle(self) -> None:
+        entries = [row.entry for row in self._table.selected_rows()]
+        self._open(SettlementDialog(self._ledger, entries, self.window()))
+
+    def _unsettle(self) -> None:
+        ids = [
+            row.id
+            for row in self._table.selected_rows()
+            if row.entry.settlement_date is not None
+        ]
+        if try_action(self, partial(self._ledger.set_settlement_date, ids, None)):
+            self.data_changed.emit()
+
     def _open(self, dialog: QDialog) -> None:
         run_dialog(dialog)
         # Also after canceling, because a failed save may have written a part.
@@ -229,6 +260,6 @@ class TransactionActions(Button):
         self.data_changed.emit()
 
 
-def _can_be_transfer(row: TransactionRow) -> bool:
+def _can_be_transfer(entry: LedgerEntry) -> bool:
     """Linked transactions are never transfers."""
-    return not row.entry.is_linked
+    return not entry.is_linked

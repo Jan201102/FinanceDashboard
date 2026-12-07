@@ -27,13 +27,28 @@ class EntryPart:
 
     A refund has one part per purchase it gives back, with the day of that purchase,
     so that it reduces the spending of the month in which the money was spent
-    (ANA-5). Every other entry has just one part, with its own booking day.
+    (ANA-5). A deduction has one part per income it reduces, with the category of
+    that income and its own day (ANA-9). Every other entry has just one part, with
+    its own day. The day is the settlement date, which is the booking date unless
+    the user changed it (TRA-5).
     """
 
     category_id: str | None
     account_id: str
     own_amount: Decimal
-    booking_date: date
+    count_date: date
+
+
+@dataclass(frozen=True)
+class SettlementDate:
+    """The day on which a transaction counts in analyses, set by the user (TRA-5)."""
+
+    transaction_id: str
+    day: date
+
+    @property
+    def transaction_ids(self) -> tuple[str, ...]:
+        return (self.transaction_id,)
 
 
 @dataclass(frozen=True)
@@ -53,8 +68,8 @@ class LedgerEntry:
     original_account_id: str | None = None
     """The account of the incomes of a deduction, or of the purchases of a refund if
     they share one."""
-    refund_parts: tuple[EntryPart, ...] = ()
-    """The parts of a refund, one per purchase."""
+    linked_parts: tuple[EntryPart, ...] = ()
+    """The parts of a refund, one per purchase, or of a deduction, one per income."""
     is_shared: bool = False
     """Whether the user shared the purchase with a group."""
     has_deductions: bool = False
@@ -62,6 +77,13 @@ class LedgerEntry:
     is_linked: bool = False
     """Whether the user linked the transaction to another or to a group, which
     beats the detection of transfers."""
+    settlement_date: date | None = None
+    """The day set by the user on which the transaction counts, if any (TRA-5)."""
+
+    @property
+    def count_date(self) -> date:
+        """Return the settlement date, which defaults to the booking date (TRA-5)."""
+        return self.settlement_date or self.transaction.details.booking_date
 
     @property
     def account_id(self) -> str:
@@ -73,20 +95,21 @@ class LedgerEntry:
     @property
     def parts(self) -> tuple[EntryPart, ...]:
         """Return what counts for which category and account."""
-        if self.refund_parts:
-            return self.refund_parts
+        if self.linked_parts:
+            return self.linked_parts
         return (
             EntryPart(
                 self.category_id,
                 self.account_id,
                 self.own_amount,
-                self.transaction.details.booking_date,
+                self.count_date,
             ),
         )
 
     @property
     def category_ids(self) -> set[str | None]:
-        """Return the categories the entry counts for, several for some refunds."""
+        """Return the categories the entry counts for, several for some refunds and
+        deductions."""
         return {part.category_id for part in self.parts}
 
     def narrowed(self, account_ids: Collection[str]) -> "LedgerEntry | None":
@@ -95,9 +118,20 @@ class LedgerEntry:
         parts = tuple(p for p in self.parts if p.account_id in account_ids)
         if not parts:
             return None
-        if not self.refund_parts or parts == self.refund_parts:
+        if not self.linked_parts or parts == self.linked_parts:
             return self
-        return _refund_entry(self.transaction, parts, is_linked=self.is_linked)
+        if self.kind is EntryKind.DEDUCTION:
+            # Linking requires one account for all incomes, but stored data may not.
+            return replace(
+                self,
+                own_amount=sum((part.own_amount for part in parts), Decimal(0)),
+                original_account_id=parts[0].account_id,
+                linked_parts=parts,
+            )
+        return replace(
+            _refund_entry(self.transaction, parts, is_linked=self.is_linked),
+            settlement_date=self.settlement_date,
+        )
 
     @property
     def counts(self) -> bool:
@@ -122,8 +156,9 @@ def create_ledger(
     own_amounts: Mapping[str, Decimal] | None = None,
     repayment_ids: Collection[str] = (),
     linked_ids: Collection[str] = (),
-    deduction_accounts: Mapping[str, str] | None = None,
+    deductions: Mapping[str, Sequence[tuple[str, Decimal]]] | None = None,
     deducted_ids: Collection[str] = (),
+    settlement_dates: Mapping[str, date] | None = None,
 ) -> list[LedgerEntry]:
     """Create one entry per transaction. IDs of deleted transactions are ignored.
 
@@ -131,12 +166,20 @@ def create_ledger(
     each refund by its ID, as (purchase ID, own amount), so of a shared purchase only
     the part of the user. The own amounts of shared purchases replace the full
     amounts. Repayments count neither as income nor as spending (ANA-4). The linked
-    IDs are those of all transactions the user linked to others. The deduction
-    accounts are the accounts of the incomes by deduction ID, the deducted IDs those
-    of the incomes that deductions reduce (ANA-8).
+    IDs are those of all transactions the user linked to others. The deductions are
+    the parts of each deduction by its ID, as (income ID, amount), the deducted IDs
+    those of the incomes that deductions reduce (ANA-8). A deduction counts for the
+    category and account of each of its incomes (ANA-9). The settlement dates are
+    the days set by the user by transaction ID (TRA-5). A refund counts on those of
+    its purchases.
     """
     transactions = list(transactions)
     by_id = {transaction.id: transaction for transaction in transactions}
+    settlement_dates = settlement_dates or {}
+    count_dates = {
+        id_: settlement_dates.get(id_, transaction.details.booking_date)
+        for id_, transaction in by_id.items()
+    }
     entries = []
     for transaction in transactions:
         id_ = transaction.id
@@ -146,20 +189,27 @@ def create_ledger(
                 categories.get(purchase_id),
                 by_id[purchase_id].account_id,
                 own_amount,
-                by_id[purchase_id].details.booking_date,
+                count_dates[purchase_id],
             )
             for purchase_id, own_amount in refunds.get(id_, ())
             if purchase_id in by_id
         )
         if refund_parts:
             entry = _refund_entry(transaction, refund_parts)
-        elif id_ in (deduction_accounts or {}):
+        elif deduction_parts := _deduction_parts(
+            transaction,
+            (deductions or {}).get(id_, ()),
+            by_id,
+            categories,
+            count_dates[id_],
+        ):
             entry = LedgerEntry(
                 transaction,
                 EntryKind.DEDUCTION,
                 None,
                 transaction.details.amount,
-                original_account_id=(deduction_accounts or {})[id_],
+                original_account_id=deduction_parts[0].account_id,
+                linked_parts=deduction_parts,
             )
         elif id_ in repayment_ids:
             entry = LedgerEntry(transaction, EntryKind.REPAYMENT, None, Decimal(0))
@@ -174,7 +224,16 @@ def create_ledger(
                 is_shared=id_ in (own_amounts or {}),
                 has_deductions=id_ in deducted_ids,
             )
-        entries.append(replace(entry, is_linked=True) if id_ in linked_ids else entry)
+        # A refund counts on the days of its purchases. A date stored before it was
+        # linked is kept for when it is unlinked again.
+        entry = replace(
+            entry,
+            is_linked=id_ in linked_ids,
+            settlement_date=(
+                None if entry.kind is EntryKind.REFUND else settlement_dates.get(id_)
+            ),
+        )
+        entries.append(entry)
     return entries
 
 
@@ -190,9 +249,36 @@ def _refund_entry(
         category_ids.pop() if len(category_ids) == 1 else None,
         sum((part.own_amount for part in parts), Decimal(0)),
         original_account_id=account_ids.pop() if len(account_ids) == 1 else None,
-        refund_parts=parts,
+        linked_parts=parts,
         is_linked=is_linked,
     )
+
+
+def _deduction_parts(
+    deduction: Transaction,
+    incomes: Sequence[tuple[str, Decimal]],
+    by_id: Mapping[str, Transaction],
+    categories: Mapping[str, str],
+    count_date: date,
+) -> tuple[EntryPart, ...]:
+    """Return one part per income, with the category and account of the income.
+
+    The parts count on the day of the deduction, not of its incomes.
+    What the stored parts leave of the amount stays unassigned, so that the parts
+    always add up to the deduction.
+    """
+    found = [(by_id[id_], amount) for id_, amount in incomes if id_ in by_id]
+    if not found:
+        return ()
+    parts = [
+        EntryPart(categories.get(income.id), income.account_id, -amount, count_date)
+        for income, amount in found
+    ]
+    rest = deduction.details.amount + sum((amount for _, amount in found), Decimal(0))
+    # Negative when an income was deleted; linking never gives more than the amount.
+    if rest < 0:
+        parts.append(EntryPart(None, deduction.account_id, rest, count_date))
+    return tuple(parts)
 
 
 def _plain_kind(transaction: Transaction) -> EntryKind:

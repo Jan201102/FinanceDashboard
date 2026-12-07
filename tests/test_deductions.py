@@ -54,6 +54,7 @@ class Setup:
             InMemoryRepository(),
             InMemoryRepository(),
             self.deductions,
+            InMemoryRepository(),
         )
         self.service = DeductionService(self.ledger, self.deductions)
 

@@ -18,6 +18,7 @@ from finance_dashboard.backend.domain.envelopes import (
     EnvelopeAccount,
     EnvelopeCategory,
 )
+from finance_dashboard.backend.domain.ledger import SettlementDate
 from finance_dashboard.backend.domain.refunds import RefundPart
 from finance_dashboard.backend.domain.sharing import (
     ExpenseShare,
@@ -228,6 +229,16 @@ class RefundPartCodec(Codec):
     def from_row(self, row: dict[str, str]) -> RefundPart:
         amount = _parse_amount(row, "amount") if row["amount"] else None
         return RefundPart(row["refund_id"], row["purchase_id"], amount)
+
+
+class SettlementDateCodec(Codec):
+    columns = ("transaction_id", "date")
+
+    def to_row(self, item: SettlementDate) -> dict[str, str]:
+        return {"transaction_id": item.transaction_id, "date": item.day.isoformat()}
+
+    def from_row(self, row: dict[str, str]) -> SettlementDate:
+        return SettlementDate(row["transaction_id"], _parse_date(row, "date"))
 
 
 class SettingCodec(Codec):

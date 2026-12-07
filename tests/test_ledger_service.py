@@ -4,16 +4,22 @@ from decimal import Decimal
 import pytest
 from fakes import InMemoryRepository, transaction
 
+from finance_dashboard.backend.application.analysis_service import AnalysisService
 from finance_dashboard.backend.application.errors import InvalidInputError
 from finance_dashboard.backend.application.ledger_service import LedgerService
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.analysis import (
     Period,
     contributions,
+    income_total,
     spending_by_category,
 )
 from finance_dashboard.backend.domain.categories import Assignment, Category
-from finance_dashboard.backend.domain.ledger import EntryKind, EntryPart
+from finance_dashboard.backend.domain.ledger import (
+    EntryKind,
+    EntryPart,
+    SettlementDate,
+)
 from finance_dashboard.backend.domain.refunds import RefundPart
 
 
@@ -42,6 +48,7 @@ def service(refunds):
             Assignment("out", "living", True),
         ),
         refunds,
+        InMemoryRepository(),
         InMemoryRepository(),
         InMemoryRepository(),
         InMemoryRepository(),
@@ -141,6 +148,7 @@ def health():
         InMemoryRepository(),
         InMemoryRepository(),
         InMemoryRepository(),
+        InMemoryRepository(),
     )
 
 
@@ -201,6 +209,7 @@ def test_refund_of_two_purchases_in_one_category_is_one_contribution():
         InMemoryRepository(),
         InMemoryRepository(),
         InMemoryRepository(),
+        InMemoryRepository(),
     )
     year = contributions(service.entries(), Period(2025), "drugs")
     assert [(c.entry.transaction.id, c.amount) for c in year] == [
@@ -209,3 +218,90 @@ def test_refund_of_two_purchases_in_one_category_is_one_contribution():
         ("first", Decimal("20.00")),
     ]
     assert year[0].count_days == (date(2025, 7, 3), date(2025, 7, 20))
+
+
+@pytest.fixture
+def rent_service():
+    """Rent for September paid on 30 August, and a refund of part of it."""
+    return LedgerService(
+        InMemoryRepository(Account("giro", "Girokonto")),
+        InMemoryRepository(
+            transaction("rent", amount="-800.00", day=30),
+            transaction("rent-back", amount="50.00", day=5, month=9),
+            transaction("salary", amount="2000.00", day=31),
+        ),
+        InMemoryRepository(),
+        InMemoryRepository(Category("home", "Wohnen"), Category("pay", "Gehalt")),
+        InMemoryRepository(
+            Assignment("rent", "home", True), Assignment("salary", "pay", True)
+        ),
+        InMemoryRepository(RefundPart("rent-back", "rent", None)),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        settlement_dates=InMemoryRepository(),
+    )
+
+
+def test_settlement_date_moves_a_transaction_and_its_refund(rent_service):
+    september = date(2025, 9, 1)
+    rent_service.set_settlement_date({"rent", "salary"}, september)
+    entries = {e.transaction.id: e for e in rent_service.entries()}
+    assert entries["rent"].count_date == september
+    assert entries["rent"].transaction.details.booking_date == date(2025, 8, 30)
+    assert spending_by_category(rent_service.entries(), Period(2025, 8)) == {}
+    assert spending_by_category(rent_service.entries(), Period(2025, 9)) == {
+        "home": Decimal("750.00")
+    }
+    assert income_total(rent_service.entries(), Period(2025, 9)) == Decimal("2000.00")
+
+
+def test_settlement_date_can_be_reset(rent_service):
+    rent_service.set_settlement_date({"rent"}, date(2025, 9, 1))
+    rent_service.set_settlement_date({"rent"}, None)
+    assert rent_service.entry("rent").settlement_date is None
+    # The booking date itself is no change and is not stored.
+    rent_service.set_settlement_date({"rent"}, date(2025, 8, 30))
+    assert rent_service.entry("rent").settlement_date is None
+    assert rent_service.entry("rent").count_date == date(2025, 8, 30)
+
+
+def test_refund_has_no_settlement_date_of_its_own(rent_service):
+    with pytest.raises(InvalidInputError, match="Kauf"):
+        rent_service.set_settlement_date({"rent-back"}, date(2025, 9, 1))
+
+
+def test_refund_keeps_a_date_from_before_it_was_linked_only_in_storage():
+    dates = InMemoryRepository(SettlementDate("back", date(2025, 2, 1)))
+    service = LedgerService(
+        InMemoryRepository(Account("giro", "Girokonto")),
+        InMemoryRepository(
+            transaction("buy", amount="-60.00", day=1),
+            transaction("back", amount="20.00", day=5),
+        ),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        InMemoryRepository(RefundPart("back", "buy", None)),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        InMemoryRepository(),
+        settlement_dates=dates,
+    )
+    refund = service.entry("back")
+    assert refund.settlement_date is None
+    assert [part.count_date for part in refund.parts] == [date(2025, 8, 1)]
+    # Resetting is allowed for refunds and removes the stored date.
+    service.set_settlement_date({"back"}, None)
+    assert dates.items == ()
+
+
+def test_settlement_date_of_a_deleted_transaction_is_reported(rent_service):
+    with pytest.raises(InvalidInputError, match="nicht mehr"):
+        rent_service.set_settlement_date({"gone"}, date(2025, 9, 1))
+
+
+def test_analysis_starts_at_the_latest_settlement_date(rent_service):
+    rent_service.set_settlement_date({"salary"}, date(2025, 10, 1))
+    analysis = AnalysisService(rent_service, InMemoryRepository())
+    assert analysis.latest_date() == date(2025, 10, 1)

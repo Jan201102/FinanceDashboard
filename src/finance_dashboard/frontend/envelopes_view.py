@@ -106,10 +106,10 @@ class EnvelopesView(View):
     def refresh(self) -> None:
         self.account_filter.set_accounts(self._accounts.accounts())
         self.account_filter.set_selected_ids(self._envelopes.account_ids())
-        latest = self._analysis.latest_booking_date()
+        latest = self._analysis.latest_date()
         # Start at the newest data, also when it arrives after the first visit.
         if self._period is None or (self._latest is None and latest is not None):
-            self._period = Period.containing(latest or date.today(), whole_year=False)
+            self._period = Period.containing(latest or date.today())
         self._latest = latest
         self._show_month()
 

@@ -2,6 +2,7 @@
 
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
+from datetime import date
 
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.categories import Category
@@ -56,6 +57,12 @@ TRANSACTION_COLUMNS: tuple[Column[TransactionRow], ...] = (
         115,
         sort_key=lambda row: row.details.booking_date,
     ),
+    Column(
+        "Verrechnungsdatum",
+        lambda row: settlement_text(row.entry),
+        150,
+        sort_key=lambda row: count_dates(row.entry)[0],
+    ),
     Column("Name", lambda row: row.details.counterparty, 180),
     Column("Verwendungszweck", lambda row: " ".join(row.details.purpose.split()), 260),
     Column("Kategorie", lambda row: row.category_name, 190, mark=lambda row: row.mark),
@@ -94,6 +101,17 @@ def describe_payment(entry: LedgerEntry) -> str:
         f"{format_amount(details.amount, show_plus=True)} von "
         f"{details.counterparty or 'unbekannt'} am {format_date(details.booking_date)}"
     )
+
+
+def count_dates(entry: LedgerEntry) -> list[date]:
+    """Return the days on which the entry counts, the earliest first. A refund
+    counts on those of its purchases (ANA-5, TRA-5)."""
+    return sorted({part.count_date for part in entry.parts})
+
+
+def settlement_text(entry: LedgerEntry) -> str:
+    days = count_dates(entry)
+    return format_date(days[0]) if len(days) == 1 else "Mehrere Tage"
 
 
 def kind_name(entry: LedgerEntry) -> str:
@@ -143,6 +161,9 @@ def describe_category(
     entry: LedgerEntry, choices: dict[str, CategoryChoice]
 ) -> tuple[str, CategoryMark | None]:
     """Return the name and the mark of the category."""
+    # A deduction counts for the categories of its incomes, but has none of its own.
+    if entry.kind is EntryKind.DEDUCTION:
+        return "", None
     if len(entry.category_ids) > 1:
         return SEVERAL_CATEGORIES_NAME, None
     if entry.category_id is not None:

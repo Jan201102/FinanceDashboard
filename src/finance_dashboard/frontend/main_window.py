@@ -63,6 +63,10 @@ class MainWindow(QMainWindow):
             services.analysis,
             services.categories,
             services.categorization,
+            services.ledger,
+            services.refunds,
+            services.deductions,
+            services.sharing,
         )
         self.categories_view = CategoriesView(
             services.categories, services.categorization, services.envelopes

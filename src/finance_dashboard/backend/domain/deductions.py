@@ -171,8 +171,11 @@ def valid_parts(
     ]
 
 
-def accounts_by_deduction(
-    parts: Iterable[DeductionPart], account_by_transaction: Mapping[str, str]
-) -> dict[str, str]:
-    """Return the account of the incomes of each deduction, which they all share."""
-    return {part.deduction_id: account_by_transaction[part.income_id] for part in parts}
+def parts_by_deduction(
+    parts: Iterable[DeductionPart],
+) -> dict[str, list[tuple[str, Decimal]]]:
+    """Return the parts of each deduction by its ID, as (income ID, amount)."""
+    result: dict[str, list[tuple[str, Decimal]]] = {}
+    for part in parts:
+        result.setdefault(part.deduction_id, []).append((part.income_id, part.amount))
+    return result

@@ -66,6 +66,7 @@ class Setup:
             self.shares,
             self.repayments,
             InMemoryRepository(),
+            InMemoryRepository(),
         )
         self.service = SharingService(
             self.ledger,

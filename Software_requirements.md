@@ -37,6 +37,7 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 - **TRA-2** The user can change the category of a transaction in this view. Categories and group links are stored separately from the imported data.
 - **TRA-3** A separate view lists all unassigned transactions and lets the user assign categories.
 - **TRA-4** A transaction has at most one category. It cannot be split across categories.
+- **TRA-5** A transaction has a settlement date (Verrechnungsdatum), by default its booking date. The user can change it for one or more transactions, e.g. for rent paid at the end of the month before, and reset it. Analyses and envelopes count a transaction on its settlement date. A refund counts on that of its purchase (ANA-5).
 
 ## 4. Categories
 
@@ -56,12 +57,13 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 ## 6. Analyses
 
 - **ANA-1** Every analysis can be limited to one account, several accounts or all accounts.
-- **ANA-2** The user can select a month or a year to analyze and switch to the previous or next one. This is how changes over time are shown in the first version.
+- **ANA-2** The user can select a month, a quarter or a year to analyze and switch to the previous or next one. This is how changes over time are shown in the first version.
 - **ANA-3** A pie chart shows own spending per category for the selected period, including unassigned spending. It shows main categories; clicking one shows its subcategories.
 - **ANA-4** Only own spending counts. Repayments from other people are not income.
 - **ANA-5** The user can link an incoming payment to one or more purchases as a refund and enter the part of each. Each part reduces the spending of its purchase's category in the month of that purchase, even if the refund is booked later, and counts for the account of that purchase. The parts add up to the refund, and the refunds of a purchase cannot exceed its amount. If a category's total is then not positive, it is listed beside the chart instead of drawn. **(assumed)**
 - **ANA-6** Further chart types can be added in code without changing existing ones.
 - **ANA-7** The analysis shows the own income of the selected period as one total beside the spending total, so the user can compare them. Transfers, repayments and refunds are not income.
+- **ANA-9** A second tab shows own income per category with the same features as ANA-1 to ANA-3. A deduction (ANA-8) reduces the category of each income it is linked to, by its part, on the day of the deduction. If a category's total is then not positive, it is listed beside the chart.
 
 ## 7. Envelope budgets (Umschlagmethode)
 

@@ -20,6 +20,7 @@ from finance_dashboard.backend.domain.sharing import (
     Person,
     Repayment,
 )
+from finance_dashboard.backend.domain.ledger import SettlementDate
 from finance_dashboard.backend.domain.statements import Balance, StatementTransaction
 from finance_dashboard.backend.domain.transactions import Transaction
 from finance_dashboard.backend.domain.transfers import TransferCorrection
@@ -81,6 +82,7 @@ def test_is_empty_before_the_first_save(repositories):
         ("shares", ExpenseShare("t1", "g1", "", Decimal("10.05"))),
         ("repayments", Repayment("t2", "g1", "p1")),
         ("deductions", DeductionPart("t3", "t2", Decimal("7.25"))),
+        ("settlement_dates", SettlementDate("t1", date(2025, 9, 1))),
     ],
 )
 def test_loads_what_was_saved(repositories, name, item):

@@ -1,6 +1,7 @@
 """Runs the main window on real CSV files in a temporary folder."""
 
 import time
+from datetime import date
 from functools import partial
 from decimal import Decimal
 
@@ -40,6 +41,8 @@ from finance_dashboard.frontend.presenters.columns import Column
 from finance_dashboard.frontend.presenters.envelopes import category_options
 from finance_dashboard.frontend.presenters.formatting import parse_amount
 from finance_dashboard.frontend.refund_dialog import RefundDialog
+from finance_dashboard.frontend.presenters.transactions import TRANSACTION_COLUMNS
+from finance_dashboard.frontend.settlement_dialog import SettlementDialog
 from finance_dashboard.frontend.repayment_dialog import RepaymentDialog
 from finance_dashboard.frontend.share_dialog import ShareDialog
 from finance_dashboard.frontend.table import RowTable
@@ -148,7 +151,8 @@ def test_selection_follows_sorting(window, services, import_file):
     view.data_changed.emit()
     view.table.selectRow(0)
     (selected,) = view.table.selected_rows()
-    view.table.sortByColumn(4, Qt.SortOrder.AscendingOrder)
+    amount = [c.title for c in TRANSACTION_COLUMNS].index("Betrag")
+    view.table.sortByColumn(amount, Qt.SortOrder.AscendingOrder)
     assert view.table.rows()[1] is selected
     assert view.table.selected_rows() == [selected]
 
@@ -710,15 +714,15 @@ def test_the_backend_explains_why_a_linked_transaction_is_no_transfer(
 def test_analysis_shows_the_month_of_the_latest_transaction(
     window, services, purchase_and_refund
 ):
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     assert view.period == Period(2025, 8)
     assert view.chart_area.currentWidget() is not None
     assert view.not_drawn_table.isHidden()
 
     view.period_switcher.moved.emit(-1)
     assert view.period == Period(2025, 7)
-    view.unit_control._group.button(1).click()
+    view.unit_control._group.button(2).click()
     assert view.period == Period(2025)
     assert view.period_switcher._text.text() == "2025"
 
@@ -742,16 +746,16 @@ def test_category_without_spending_is_listed_beside_the_chart(
     window, services, import_file, purchase_and_refund
 ):
     refund_completely(window, services, import_file, purchase_and_refund)
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     assert [share.name for share in view.not_drawn_table.rows()] == ["Konsum"]
     assert not view.not_drawn_table.isHidden()
 
 
 def test_clicking_a_category_shows_its_parts(window, services, purchase_and_refund):
     home = next(c for c in services.categories.categories() if c.name == "Wohnen")
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.select(home.id)
     assert not view.detail_card.isHidden()
     assert [row.name for row in view.detail_table.rows()] == ["Ohne Unterkategorie"]
@@ -763,12 +767,12 @@ def test_clicking_a_part_in_the_chart_shows_its_transactions(
     window, services, purchase_and_refund
 ):
     home = next(c for c in services.categories.categories() if c.name == "Wohnen")
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.chart_area.currentWidget().part_clicked.emit(
         next(
             i
-            for i, s in enumerate(create_overview(view._spending).shares)
+            for i, s in enumerate(create_overview(view._totals).shares)
             if s.key == home.id
         ),
         0,
@@ -793,9 +797,9 @@ def test_a_part_clicked_in_the_chart_is_the_only_selected_row(
     services.categorization.set_category(
         {entries[Decimal("-60.00")].transaction.id}, power.id
     )
-    view = window.analysis_view
-    window.show_view(view)
-    view.unit_control._group.button(1).click()  # the year, with both parts
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
+    view.unit_control._group.button(2).click()  # the year, with both parts
     view.select(home.id, rent.id)
     # Ctrl, as if the user held it while clicking the ring.
     ctrl = Qt.KeyboardModifier.ControlModifier
@@ -813,9 +817,9 @@ def test_ring_keeps_its_size_when_details_open(
     qapp, window, services, purchase_and_refund, size
 ):
     home = next(c for c in services.categories.categories() if c.name == "Wohnen")
-    view = window.analysis_view
+    view = window.analysis_view.spending
     window.resize(*size)
-    window.show_view(view)
+    window.show_view(window.analysis_view)
     qapp.processEvents()
     ring = view.chart_area.currentWidget()._view
     before = (ring.size(), view.chart_area.height())
@@ -829,9 +833,9 @@ def test_opening_another_category_selects_none_of_its_parts(
     window, services, purchase_and_refund
 ):
     home = next(c for c in services.categories.categories() if c.name == "Wohnen")
-    view = window.analysis_view
-    window.show_view(view)
-    view.unit_control._group.button(1).click()  # the year, with Konsum in July
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
+    view.unit_control._group.button(2).click()  # the year, with Konsum in July
     fun = next(c for c in services.categories.categories() if c.name == "Konsum")
     view.select(home.id, home.id)
     assert view.detail_table.selected_rows()
@@ -841,8 +845,8 @@ def test_opening_another_category_selects_none_of_its_parts(
 
 
 def test_empty_period_says_what_to_do(window, services, purchase_and_refund):
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.period_switcher.moved.emit(1)
     assert isinstance(view.chart_area.currentWidget(), EmptyState)
 
@@ -1033,9 +1037,9 @@ def test_every_chart_draws_shares_and_reports_their_key(qapp, chart):
 
 
 def test_switching_back_from_the_year_keeps_the_month(window, purchase_and_refund):
-    view = window.analysis_view
-    window.show_view(view)
-    years, months = view.unit_control._group.button(1), view.unit_control._group.button(
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
+    years, months = view.unit_control._group.button(2), view.unit_control._group.button(
         0
     )
     years.click()
@@ -1047,16 +1051,16 @@ def test_category_beside_the_chart_can_be_opened(
     window, services, import_file, purchase_and_refund
 ):
     refund_completely(window, services, import_file, purchase_and_refund)
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.not_drawn_table.selectRow(0)
     view.not_drawn_table.activated.emit(view.not_drawn_table.model().index(0, 0))
     assert view.detail_title.text().startswith("Konsum")
 
 
 def test_analysis_moves_to_the_first_imported_data(window, services, import_file):
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     services.accounts.create("Girokonto")
     import_file(HEADER + row("15.03.2021")).accept()
     window.accounts_view.data_changed.emit()
@@ -1419,8 +1423,6 @@ def test_assigns_and_removes_a_repayment(
 
 
 def texts_of(row_):
-    from finance_dashboard.frontend.presenters.transactions import TRANSACTION_COLUMNS
-
     return {column.title: column.text(row_) for column in TRANSACTION_COLUMNS}
 
 
@@ -1488,8 +1490,8 @@ def test_part_lists_its_transactions_and_can_change_their_category(
     services.refunds.link(refund, {purchase: Decimal("25.00")})
     categories = {c.name: c.id for c in services.categories.categories()}
     window.accounts_view.data_changed.emit()
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.period_switcher.moved.emit(-1)  # July, the month of the purchase
     view.select(categories["Konsum"])
     assert view.transactions_card.isHidden()
@@ -1500,7 +1502,7 @@ def test_part_lists_its_transactions_and_can_change_their_category(
     assert not view.transactions_card.isHidden()
     assert view.transactions_title.text().startswith("Konsum im Zeitraum Juli 2025")
     assert {row_.id for row_ in table.rows()} == {purchase, refund}
-    assert not view.refund_hint.isHidden()
+    assert not view.linked_hint.isHidden()
 
     # A refund takes the category of its purchase.
     position = [row_.id for row_ in table.rows()].index(refund)
@@ -1526,12 +1528,12 @@ def test_choosing_another_main_category_hides_the_transactions(
     window, services, purchase_and_refund
 ):
     categories = {c.name: c.id for c in services.categories.categories()}
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.select(categories["Wohnen"])
     view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
     assert not view.transactions_card.isHidden()
-    assert view.refund_hint.isHidden()
+    assert view.linked_hint.isHidden()
     view.select(None)
     assert view.transactions_card.isHidden()
     view.select(categories["Wohnen"])
@@ -1578,8 +1580,8 @@ def test_double_click_on_a_part_keeps_its_transactions_open(
     window, services, purchase_and_refund
 ):
     categories = {c.name: c.id for c in services.categories.categories()}
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.select(categories["Wohnen"])
     index = view.detail_table.model().index(0, 0)
     view.detail_table.selectRow(0)
@@ -1601,8 +1603,8 @@ def test_failing_transactions_of_a_part_are_reported(
     window, services, purchase_and_refund, monkeypatch
 ):
     categories = {c.name: c.id for c in services.categories.categories()}
-    view = window.analysis_view
-    window.show_view(view)
+    view = window.analysis_view.spending
+    window.show_view(window.analysis_view)
     view.select(categories["Wohnen"])
     view.detail_table.clicked.emit(view.detail_table.model().index(0, 0))
 
@@ -1629,3 +1631,135 @@ def test_fitted_table_leaves_room_for_both_scroll_bars(qapp):
     # 500 px of columns fit into 518 px, but not beside the vertical scroll bar.
     bar = table.horizontalScrollBar().sizeHint().height()
     assert table.height() == header + rows + 2 + bar
+
+
+def test_income_tab_shows_income_per_category_reduced_by_deductions(
+    window, services, import_file, purchase_and_refund
+):
+    import_file(
+        HEADER
+        + row("02.08.2025", amount="2500,00")
+        + row("20.08.2025", amount="-100,00")
+    ).accept()
+    entries = {e.transaction.details.amount: e for e in services.ledger.entries()}
+    salary = entries[Decimal("2500.00")].transaction.id
+    payback = entries[Decimal("-100.00")].transaction.id
+    categories = {c.name: c.id for c in services.categories.categories()}
+    services.categorization.set_category({salary}, categories["Einkommen"])
+    services.deductions.link(payback, {salary: Decimal("100.00")})
+    window.accounts_view.data_changed.emit()
+
+    view = window.analysis_view
+    window.show_view(view)
+    view.tabs.setCurrentWidget(view.income)
+    assert view.period_controls.currentWidget() is view.income.period_controls
+    income = view.income
+    assert income.period == Period(2025, 8)
+    assert income.chart_card.findChild(QLabel).text() == "Einnahmen nach Kategorie"
+    shares = create_overview(income._totals).shares
+    assert [(s.name, s.amount) for s in shares] == [
+        ("Einkommen", Decimal("2400.00")),
+        ("Nicht zugeordnet", Decimal("25.00")),
+    ]
+
+    # The salary part lists the salary and the deduction that reduces it.
+    income.select(categories["Einkommen"], categories["Einkommen"])
+    rows = {row_.id for row_ in income.transactions_table.rows()}
+    assert rows == {salary, payback}
+    assert not income.linked_hint.isHidden()
+
+    # Each tab keeps its own period.
+    income.period_switcher.moved.emit(-1)
+    assert income.period == Period(2025, 7)
+    assert view.spending.period == Period(2025, 8)
+
+
+def test_analysis_switches_to_quarters_and_back_to_the_month(
+    window, purchase_and_refund
+):
+    window.show_view(window.analysis_view)
+    view = window.analysis_view.spending
+    view.unit_control._group.button(1).click()
+    assert view.period == Period(2025, quarter=3)
+    assert view.period_switcher._text.text() == "3. Quartal 2025"
+    # July and August, with the purchase and the rent.
+    assert {s.name for s in create_overview(view._totals).shares} == {
+        "Konsum",
+        "Wohnen",
+    }
+    view.period_switcher.moved.emit(-1)
+    assert view.period == Period(2025, quarter=2)
+    view.period_switcher.moved.emit(1)
+    view.unit_control._group.button(0).click()
+    assert view.period == Period(2025, 8)
+
+
+def test_analysis_keeps_the_unit_when_the_first_data_arrives(
+    window, services, import_file
+):
+    window.show_view(window.analysis_view)
+    view = window.analysis_view.spending
+    view.unit_control._group.button(1).click()
+    services.accounts.create("Girokonto")
+    import_file(HEADER + row("15.03.2021")).accept()
+    window.accounts_view.data_changed.emit()
+    assert view.period == Period(2021, quarter=1)
+
+
+def test_settlement_date_moves_rent_to_the_next_month(
+    window, services, monkeypatch, purchase_and_refund
+):
+    """The rent of 01.08.2025 counts for July, as if paid in advance."""
+
+    def exec_dialog(dialog):
+        assert dialog.date_edit.date().toPython() == date(2025, 8, 1)
+        dialog.date_edit.setDate(date(2025, 7, 31))
+        dialog.accept()
+        return dialog.result()
+
+    monkeypatch.setattr(SettlementDialog, "exec", exec_dialog)
+    view = window.transactions_view
+    rent = [r.details.amount for r in view.table.rows()].index(Decimal("-800.00"))
+    view.table.selectRow(rent)
+    actions = view.actions_button
+    assert actions.settle_action.isEnabled()
+    assert not actions.unsettle_action.isEnabled()
+    actions.settle_action.trigger()
+    (row_,) = view.table.selected_rows()
+    assert row_.entry.count_date == date(2025, 7, 31)
+    assert texts_of(row_)["Verrechnungsdatum"] == "31.07.2025"
+
+    window.show_view(window.analysis_view)
+    analysis = window.analysis_view.spending
+    assert "Wohnen" not in {s.name for s in create_overview(analysis._totals).shares}
+
+    window.show_view(view)
+    view.table.selectRow([r.id for r in view.table.rows()].index(row_.id))
+    assert actions.unsettle_action.isEnabled()
+    actions.unsettle_action.trigger()
+    assert view.table.selected_rows()[0].entry.settlement_date is None
+
+
+def test_analysis_offers_the_actions_of_the_transaction_list(
+    window, services, purchase_and_refund
+):
+    rent = purchase_and_refund[Decimal("-800.00")].transaction.id
+    home = next(c.id for c in services.categories.categories() if c.name == "Wohnen")
+    window.show_view(window.analysis_view)
+    view = window.analysis_view.spending
+    view.select(home, home)
+    table = view.transactions_table
+    actions = view.actions_button
+    assert not actions.isEnabled()
+    table.selectRow([row_.id for row_ in table.rows()].index(rent))
+    assert actions.settle_action.isEnabled()
+    assert actions.share_action.isEnabled()
+
+    # Marked as transfer, the rent no longer counts as spending.
+    actions.mark_action.trigger()
+    assert services.ledger.entry(rent).kind is EntryKind.TRANSFER
+    assert home not in {s.key for s in create_overview(view._totals).shares}
+
+    window.show_view(window.analysis_view)
+    window.analysis_view.tabs.setCurrentWidget(window.analysis_view.income)
+    assert window.analysis_view.income.actions_button is not actions

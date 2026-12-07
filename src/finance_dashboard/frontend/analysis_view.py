@@ -1,10 +1,20 @@
-"""Own spending per category and own income in a month or a year (ANA-1 to ANA-7),
-down to the transactions that make up the spending of a category."""
+"""Own spending and own income per category in a month, a quarter or a year (ANA-1 to
+ANA-9),
+each in its own tab, down to the transactions that make up the total of a
+category."""
 
+from collections.abc import Callable
 from datetime import date
 
-from PySide6.QtCore import QItemSelectionModel, QModelIndex
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QStackedWidget, QWidget
+from PySide6.QtCore import QItemSelectionModel, QModelIndex, Signal
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QSizePolicy,
+    QStackedWidget,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from finance_dashboard.backend.application.account_service import AccountService
 from finance_dashboard.backend.application.analysis_service import AnalysisService
@@ -12,9 +22,12 @@ from finance_dashboard.backend.application.categorization_service import (
     CategorizationService,
 )
 from finance_dashboard.backend.application.category_service import CategoryService
-from finance_dashboard.backend.domain.analysis import MainSpending, Period
+from finance_dashboard.backend.application.deduction_service import DeductionService
+from finance_dashboard.backend.application.ledger_service import LedgerService
+from finance_dashboard.backend.application.refund_service import RefundService
+from finance_dashboard.backend.application.sharing_service import SharingService
+from finance_dashboard.backend.domain.analysis import MainTotal, Period, Side, Unit
 from finance_dashboard.backend.domain.categories import Category
-from finance_dashboard.backend.domain.ledger import EntryKind
 from finance_dashboard.frontend.account_filter import AccountFilter
 from finance_dashboard.frontend.charts import available_charts
 from finance_dashboard.frontend.design.controls import SegmentedControl
@@ -25,22 +38,25 @@ from finance_dashboard.frontend.design.tokens import Space
 from finance_dashboard.frontend.dialogs import try_action
 from finance_dashboard.frontend.presenters.analysis import (
     CONTRIBUTION_COLUMNS,
-    PART_COLUMNS,
-    SHARE_COLUMNS,
+    SIDE_TEXTS,
+    Overview,
     PartRow,
-    SpendingOverview,
     contribution_rows,
     contribution_title,
     create_overview,
+    part_columns,
     part_rows,
     period_name,
+    share_columns,
 )
 from finance_dashboard.frontend.presenters.categories import UNASSIGNED_NAME
 from finance_dashboard.frontend.table import RowTable
+from finance_dashboard.frontend.transaction_actions import TransactionActions
 from finance_dashboard.frontend.transaction_table import TransactionTable
 from finance_dashboard.frontend.view import View, row
 
-YEAR = 1  # position in the segmented control, after Monat
+# In the order of the segmented control.
+UNITS = (Unit.MONTH, Unit.QUARTER, Unit.YEAR)
 CHART_HEIGHT = 320
 # Longer lists of transactions scroll inside their card.
 MAX_TRANSACTION_ROWS = 12
@@ -49,20 +65,82 @@ NO_SELECTION = object()
 
 
 class AnalysisView(View):
+    """Tabs for spending and income. Each tab keeps its own period, accounts and
+    selection; the header shows the period controls of the current tab."""
+
     def __init__(
         self,
         accounts: AccountService,
         analysis: AnalysisService,
         categories: CategoryService,
         categorization: CategorizationService,
+        ledger: LedgerService,
+        refunds: RefundService,
+        deductions: DeductionService,
+        sharing: SharingService,
     ) -> None:
         super().__init__("Auswertung")
+
+        def create_actions(table: TransactionTable) -> TransactionActions:
+            """The same actions as in the transaction list."""
+            return TransactionActions(
+                table, ledger, categories, refunds, deductions, sharing
+            )
+
+        self.spending = AnalysisPanel(
+            Side.SPENDING,
+            accounts,
+            analysis,
+            categories,
+            categorization,
+            create_actions,
+        )
+        self.income = AnalysisPanel(
+            Side.INCOME, accounts, analysis, categories, categorization, create_actions
+        )
+        self.panels = (self.spending, self.income)
+        self.period_controls = QStackedWidget()
+        self.tabs = QTabWidget()
+        for panel in self.panels:
+            self.period_controls.addWidget(panel.period_controls)
+            self.tabs.addTab(panel, panel.texts.tab)
+            panel.data_changed.connect(self.data_changed)
+        self.set_main_action(self.period_controls)
+        self.body.addWidget(self.tabs)
+        self.body.addStretch()
+        self.tabs.currentChanged.connect(self.period_controls.setCurrentIndex)
+
+    def refresh(self) -> None:
+        # Read once for both panels, as every reading computes the whole ledger.
+        latest = self.spending.analysis.latest_date()
+        for panel in self.panels:
+            panel.refresh(latest)
+
+
+class AnalysisPanel(QWidget):
+    """The analysis of one side: chart, parts of a category and its transactions."""
+
+    data_changed = Signal()
+
+    def __init__(
+        self,
+        side: Side,
+        accounts: AccountService,
+        analysis: AnalysisService,
+        categories: CategoryService,
+        categorization: CategorizationService,
+        create_actions: Callable[[TransactionTable], TransactionActions],
+    ) -> None:
+        super().__init__()
+        self.side = side
+        self.texts = SIDE_TEXTS[side]
         self._accounts = accounts
-        self._analysis = analysis
+        self.analysis = analysis
         self._categories = categories
         self._period: Period | None = None
         self._latest: date | None = None
-        self._spending: list[MainSpending] = []
+        self._totals: list[MainTotal] = []
+        self._has_assignable_unassigned = False
         # Unchanged while moving between periods, so the details stay open.
         self._selected: str | None | object = NO_SELECTION
         # The part of the selected main category whose transactions are shown.
@@ -70,26 +148,24 @@ class AnalysisView(View):
         self._month = 1
         self._charts = available_charts()
 
-        self.unit_control = SegmentedControl(["Monat", "Jahr"])
+        self.unit_control = SegmentedControl(["Monat", "Quartal", "Jahr"])
         self.period_switcher = PeriodSwitcher("")
         self.chart_control = SegmentedControl([c.name for c in self._charts])
         self.chart_control.setVisible(len(self._charts) > 1)
-        self.set_main_action(self._create_period_controls())
+        self.period_controls = self._create_period_controls()
 
         self.account_filter = AccountFilter()
         self.chart_area = QStackedWidget()
-        self.not_drawn_label = label(
-            "Nicht im Diagramm, weil die Erstattungen mindestens so hoch sind wie die "
-            "Ausgaben:",
-            "muted",
-            wrap=True,
-        )
-        self.not_drawn_table = RowTable(SHARE_COLUMNS)
+        self.not_drawn_label = label(self.texts.not_drawn_label, "muted", wrap=True)
+        self.not_drawn_table = RowTable(share_columns(self.texts.amount_header))
         self.summary_label = label("", "muted")
         self.chart_card = self._create_chart_card()
         self.detail_title = label("", "heading")
         # With row_id, the selected part stays highlighted when the rows are reloaded.
-        self.detail_table = RowTable(PART_COLUMNS, row_id=lambda part: part.category_id)
+        self.detail_table = RowTable(
+            part_columns(self.texts.amount_header),
+            row_id=lambda part: part.category_id,
+        )
         self.detail_hint = label(
             "Ordne diese Umsätze unter „Nicht zugeordnet“ einer Kategorie zu.", "muted"
         )
@@ -100,17 +176,16 @@ class AnalysisView(View):
         self.detail_card.hide()
         self.transactions_title = label("", "heading")
         self.transactions_table = TransactionTable(categorization, CONTRIBUTION_COLUMNS)
-        self.refund_hint = label(
-            "Erstattungen zählen in der Kategorie ihres Kaufs. Ändere die Kategorie "
-            "beim Kauf, um sie zu verschieben.",
-            "muted",
-            wrap=True,
-        )
+        self.actions_button = create_actions(self.transactions_table)
+        self.linked_hint = label(self.texts.linked_hint, "muted", wrap=True)
         self.transactions_card = self._create_transactions_card()
-        self.body.addWidget(self.chart_card)
-        self.body.addWidget(self.detail_card)
-        self.body.addWidget(self.transactions_card)
-        self.body.addStretch()
+        body = QVBoxLayout(self)
+        body.setContentsMargins(0, Space.L, 0, 0)
+        body.setSpacing(Space.L)
+        body.addWidget(self.chart_card)
+        body.addWidget(self.detail_card)
+        body.addWidget(self.transactions_card)
+        body.addStretch()
 
         self.unit_control.changed.connect(self._change_unit)
         self.period_switcher.moved.connect(self._move)
@@ -123,17 +198,19 @@ class AnalysisView(View):
         self.detail_table.clicked.connect(self._toggle_part)
         self.detail_table.activated.connect(self._open_part)
         self.transactions_table.data_changed.connect(self.data_changed)
+        self.actions_button.data_changed.connect(self.data_changed)
 
     @property
     def period(self) -> Period | None:
         return self._period
 
-    def refresh(self) -> None:
+    def refresh(self, latest: date | None) -> None:
+        """Show the current data. Latest is the date of the newest transaction."""
         self.account_filter.set_accounts(self._accounts.accounts())
-        latest = self._analysis.latest_booking_date()
         # Start at the newest data, also when it arrives after the first visit.
         if self._period is None or (self._latest is None and latest is not None):
-            self._period = Period.containing(latest or date.today(), whole_year=False)
+            unit = UNITS[max(self.unit_control.selected(), 0)]
+            self._period = Period.containing(latest or date.today(), unit)
         self._latest = latest
         self._show()
 
@@ -194,7 +271,7 @@ class AnalysisView(View):
         return controls
 
     def _create_chart_card(self) -> Card:
-        card = Card("Ausgaben nach Kategorie")
+        card = Card(self.texts.card_title)
         card.add(row(self.account_filter, self.summary_label))
         self.chart_area.setMinimumHeight(CHART_HEIGHT)
         # Not stretched by spare height, so the chart keeps its size when the cards
@@ -210,17 +287,19 @@ class AnalysisView(View):
     def _create_transactions_card(self) -> Card:
         card = Card()
         card.add(self.transactions_title)
-        card.add(row(self.transactions_table.category_button))
+        card.add(row(self.transactions_table.category_button, self.actions_button))
         card.add(self.transactions_table)
-        card.add(self.refund_hint)
+        card.add(self.linked_hint)
         card.hide()
         return card
 
     def _change_unit(self, unit: int) -> None:
         if self._period is not None:
-            # Back to the month that was shown before switching to the year.
-            day = date(self._period.year, self._period.month or self._month, 1)
-            self._period = Period.containing(day, whole_year=unit == YEAR)
+            # Back to the month that was shown before, if it is in the period.
+            day = date(self._period.year, self._month, 1)
+            if not self._period.contains(day):
+                day = date(self._period.year, self._period.first_month, 1)
+            self._period = Period.containing(day, UNITS[unit])
             self._show_safely()
 
     def _move(self, step: int) -> None:
@@ -238,18 +317,20 @@ class AnalysisView(View):
         if self._period.month is not None:
             self._month = self._period.month
         account_ids = self.account_filter.selected_ids()
-        self._spending = self._analysis.spending(self._period, account_ids)
-        overview = create_overview(self._spending)
-        income = self._analysis.income(self._period, account_ids)
+        analysis = self.analysis.analysis(self._period, account_ids, self.side)
+        self._totals = analysis.totals
+        self._has_assignable_unassigned = analysis.has_assignable_unassigned
+        overview = create_overview(self._totals)
+        # Both totals, so they can be compared in either tab (ANA-7).
         self.summary_label.setText(
-            f"Ausgaben: {format_amount(overview.total)}   "
-            f"Einnahmen: {format_amount(income, show_plus=True)}"
+            f"Ausgaben: {format_amount(analysis.spending)}   "
+            f"Einnahmen: {format_amount(analysis.income, show_plus=True)}"
         )
         self._show_chart(overview)
         self._show_not_drawn(overview)
         self._show_detail()
 
-    def _show_chart(self, overview: SpendingOverview) -> None:
+    def _show_chart(self, overview: Overview) -> None:
         while self.chart_area.count():
             old = self.chart_area.widget(0)
             self.chart_area.removeWidget(old)
@@ -262,19 +343,20 @@ class AnalysisView(View):
                 EmptyState(
                     "overview",
                     "Nichts zu zeichnen",
-                    "In allen Kategorien überwiegen die Erstattungen.",
+                    self.texts.nothing_drawn,
                 )
             )
         else:
             self.chart_area.addWidget(
                 EmptyState(
                     "overview",
-                    f"Keine Ausgaben im Zeitraum {period_name(self._period)}",
+                    f"{self.texts.empty_title} im Zeitraum "
+                    f"{period_name(self._period)}",
                     "Wähle einen anderen Zeitraum oder andere Konten.",
                 )
             )
 
-    def _show_not_drawn(self, overview: SpendingOverview) -> None:
+    def _show_not_drawn(self, overview: Overview) -> None:
         has_hidden = bool(overview.not_drawn)
         self.not_drawn_table.set_rows(overview.not_drawn)
         self.not_drawn_table.fit_to_rows()
@@ -282,7 +364,7 @@ class AnalysisView(View):
         self.not_drawn_table.setVisible(has_hidden)
 
     def _show_detail(self) -> None:
-        spending = next((s for s in self._spending if _key(s) == self._selected), None)
+        spending = next((s for s in self._totals if _key(s) == self._selected), None)
         if spending is None:
             self.detail_card.hide()
             self.transactions_card.hide()
@@ -292,7 +374,9 @@ class AnalysisView(View):
         self.detail_table.set_rows(part_rows(spending))
         self.detail_table.fit_to_rows()
         self.detail_table.setVisible(spending.main is not None)
-        self.detail_hint.setVisible(spending.main is None)
+        self.detail_hint.setVisible(
+            spending.main is None and self._has_assignable_unassigned
+        )
         self.detail_card.show()
         self._show_transactions()
 
@@ -302,10 +386,13 @@ class AnalysisView(View):
             self.transactions_card.hide()
             return
         main, part = selected
-        contributions = self._analysis.contributions(
-            self._period, part.category_id, self.account_filter.selected_ids()
+        contributions = self.analysis.contributions(
+            self._period,
+            part.category_id,
+            self.account_filter.selected_ids(),
+            self.side,
         )
-        # The spending without subcategory is that of the main category itself.
+        # The total without subcategory is that of the main category itself.
         name = main.name if part.category_id == main.id else part.name
         self.transactions_title.setText(
             contribution_title(name, self._period, part.amount)
@@ -314,14 +401,15 @@ class AnalysisView(View):
             contribution_rows(contributions), self._categories.categories()
         )
         self.transactions_table.fit_to_rows(MAX_TRANSACTION_ROWS)
-        self.refund_hint.setVisible(
-            any(c.entry.kind is EntryKind.REFUND for c in contributions)
+        self.actions_button.update_actions()
+        self.linked_hint.setVisible(
+            any(c.entry.kind is self.texts.linked_kind for c in contributions)
         )
         self.transactions_card.show()
 
     def _selected_part_row(self) -> tuple[Category, PartRow] | None:
-        """Return the selected main category and part if it still has spending."""
-        spending = next((s for s in self._spending if _key(s) == self._selected), None)
+        """Return the selected main category and part if it still has a total."""
+        spending = next((s for s in self._totals if _key(s) == self._selected), None)
         if spending is None or spending.main is None:
             return None
         part = next(
@@ -331,5 +419,5 @@ class AnalysisView(View):
         return None if part is None else (spending.main, part)
 
 
-def _key(spending: MainSpending) -> str | None:
+def _key(spending: MainTotal) -> str | None:
     return spending.main.id if spending.main else None

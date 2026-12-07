@@ -78,6 +78,7 @@ class Setup:
             InMemoryRepository(),
             InMemoryRepository(),
             InMemoryRepository(),
+            InMemoryRepository(),
         )
         self.service = EnvelopeService(
             ledger,

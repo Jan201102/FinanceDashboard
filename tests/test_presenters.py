@@ -15,9 +15,10 @@ from finance_dashboard.backend.application.import_service import (
 from finance_dashboard.backend.domain.accounts import Account
 from finance_dashboard.backend.domain.analysis import (
     Contribution,
-    MainSpending,
-    PartSpending,
+    MainTotal,
+    PartTotal,
     Period,
+    Side,
 )
 from finance_dashboard.backend.domain.categories import Category
 from finance_dashboard.backend.domain.envelopes import Envelope, EnvelopeStatus
@@ -31,9 +32,12 @@ from finance_dashboard.frontend.presenters.accounts import (
     delete_consequence,
 )
 from finance_dashboard.frontend.presenters.analysis import (
+    SIDE_TEXTS,
     contribution_kind,
     contribution_title,
     PartRow,
+    part_columns,
+    share_columns,
     create_overview,
     part_rows,
     period_name,
@@ -62,6 +66,8 @@ from finance_dashboard.frontend.presenters.transactions import (
     TRANSACTION_COLUMNS,
     booked_in,
     create_rows,
+    describe_category,
+    settlement_text,
 )
 
 HOME = Category("home", "Wohnen")
@@ -197,9 +203,9 @@ def test_damaged_storage_is_a_problem(tmp_path):
 def test_overview_draws_only_positive_shares_and_sorts_them():
     fun = Category("fun", "Konsum", color_slot=2)
     spending = [
-        MainSpending(HOME, Decimal("50"), ()),
-        MainSpending(fun, Decimal("-20"), ()),
-        MainSpending(None, Decimal("80"), ()),
+        MainTotal(HOME, Decimal("50"), ()),
+        MainTotal(fun, Decimal("-20"), ()),
+        MainTotal(None, Decimal("80"), ()),
     ]
     overview = create_overview(spending)
     assert [(s.key, s.name) for s in overview.shares] == [
@@ -211,10 +217,10 @@ def test_overview_draws_only_positive_shares_and_sorts_them():
 
 
 def test_parts_name_the_spending_without_subcategory():
-    spending = MainSpending(
+    spending = MainTotal(
         HOME,
         Decimal("850"),
-        (PartSpending(HOME, Decimal("50")), PartSpending(RENT, Decimal("800"))),
+        (PartTotal(HOME, Decimal("50")), PartTotal(RENT, Decimal("800"))),
     )
     assert part_rows(spending) == [
         PartRow("Miete", Decimal("800"), "rent"),
@@ -224,12 +230,12 @@ def test_parts_name_the_spending_without_subcategory():
 
 def test_shares_carry_their_parts_for_the_outer_ring():
     spending = [
-        MainSpending(
+        MainTotal(
             HOME,
             Decimal("850"),
-            (PartSpending(HOME, Decimal("50")), PartSpending(RENT, Decimal("800"))),
+            (PartTotal(HOME, Decimal("50")), PartTotal(RENT, Decimal("800"))),
         ),
-        MainSpending(None, Decimal("10"), ()),
+        MainTotal(None, Decimal("10"), ()),
     ]
     home, unassigned = create_overview(spending).shares
     assert home.parts == tuple(part_rows(spending[0]))
@@ -239,6 +245,7 @@ def test_shares_carry_their_parts_for_the_outer_ring():
 def test_period_names():
     assert period_name(Period(2025, 3)) == "März 2025"
     assert period_name(Period(2025)) == "2025"
+    assert period_name(Period(2025, quarter=3)) == "3. Quartal 2025"
 
 
 def test_refund_of_an_unassigned_purchase_shows_as_unassigned():
@@ -417,3 +424,74 @@ def test_contribution_names_its_kind_and_the_purchase_of_a_refund():
     assert contribution_title("Miete", Period(2025), Decimal("35")) == (
         "Miete im Zeitraum 2025: 35,00 €"
     )
+
+
+def test_deduction_counts_on_its_own_day_for_all_its_incomes():
+    entries = create_ledger(
+        [
+            transaction("salary", amount="2500.00", day=1),
+            transaction("extra", amount="100.00", day=2),
+            transaction("payback", amount="-90.00", day=20),
+        ],
+        set(),
+        {"salary": "income", "extra": "income"},
+        {},
+        deductions={
+            "payback": [("salary", Decimal("60.00")), ("extra", Decimal("30.00"))]
+        },
+    )
+    payback = entries[2]
+    days = (date(2025, 8, 20), date(2025, 8, 20))
+    assert contribution_kind(Contribution(payback, Decimal(-90), days)) == "Abzug"
+
+
+def test_income_texts_name_income_and_deductions():
+    texts = SIDE_TEXTS[Side.INCOME]
+    assert texts.tab == "Einnahmen"
+    assert texts.linked_kind is EntryKind.DEDUCTION
+    assert share_columns(texts.amount_header)[1].title == "Einnahmen"
+    assert part_columns(texts.amount_header)[1].title == "Einnahmen"
+    assert SIDE_TEXTS[Side.SPENDING].linked_kind is EntryKind.REFUND
+
+
+def test_deduction_has_no_category_of_its_own_in_lists():
+    entries = create_ledger(
+        [
+            transaction("salary", amount="2500.00", day=1),
+            transaction("extra", amount="100.00", day=2),
+            transaction("payback", amount="-90.00", day=20),
+        ],
+        set(),
+        {"salary": "home", "extra": "rent"},
+        {},
+        deductions={
+            "payback": [("salary", Decimal("60.00")), ("extra", Decimal("30.00"))]
+        },
+    )
+    choices = {c.id: c for c in category_choices([HOME, RENT])}
+    assert describe_category(entries[2], choices) == ("", None)
+
+
+def test_refund_shows_the_settlement_dates_of_its_purchases():
+    entries = create_ledger(
+        [
+            transaction("buy", amount="-60.00", day=10, month=7),
+            transaction("other", amount="-40.00", day=12, month=7),
+            transaction("back", amount="25.00", day=12),
+            transaction("both-back", amount="30.00", day=13),
+        ],
+        set(),
+        {},
+        {
+            "back": [("buy", Decimal("25.00"))],
+            "both-back": [("buy", Decimal("10.00")), ("other", Decimal("20.00"))],
+        },
+        settlement_dates={"buy": date(2025, 6, 30), "back": date(2025, 9, 1)},
+    )
+    texts = {e.transaction.id: settlement_text(e) for e in entries}
+    assert texts == {
+        "buy": "30.06.2025",
+        "other": "12.07.2025",
+        "back": "30.06.2025",
+        "both-back": "Mehrere Tage",
+    }
