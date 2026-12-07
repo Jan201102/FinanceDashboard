@@ -99,16 +99,72 @@ Items marked **(assumed)** were not decided explicitly and can still be changed.
 
 The data model must support own shares from the start, because analyses and envelopes depend on them.
 
-# new ideas
-## usability
-- hot key for adding to group
-- add transaction menu in group, where multiple transactions can be selected and split simultaneously
-- SQL style query to modify multiple transactions at once, e.g. "set category to X where category is Y and amount > 100"
-- make entries in "umsätz" copyable, for example the user wants to copy the description of a transaction
+# Roadmap
 
-- fast action to google a Name, e.g. to find out what a company is, or to find a receipt for a transaction
+Milestones 0 to 5 above are implemented. The ideas below are grouped into milestones, most important first. They are not requirements yet: each gets IDs when its milestone starts. **Conflicts** marks an idea that contradicts an existing requirement or decision and needs a decision first.
 
-## logic
-- i a group i people pay for me, this will not be in my payments, but i will still have to pay my share. so the app should allow me to add a transaction that is not in my bank data, best would be to add it directly in the group, and it should be marked with a seperate tag like "virtual spending", we need to think about how this will affect my envelopes etc.
+## Milestone 6: Review of the current state
 
-- allow basic group analysis like total group spending, and personal share of the group spending.
+Everything since the initial setup is only on `milestone-5-groups`; `main` has no app code yet.
+
+- Commit the open work (TRA-5 settlement date, ANA-2 quarters, ANA-9 income tab).
+- Open a pull request from `milestone-5-groups` to `main`.
+- Review it: architecture, clean code, then `/code-review` at medium. Fix the findings in the same pull request.
+- Check the requirements against the code. Known gap: ANA-8 (deductions) is implemented and referenced, but missing from this file.
+
+## Milestone 7: Category tree
+
+Comes early because analyses, envelopes and the categorization algorithm all build on the categories. The later the tree changes, the more has to be recategorized.
+
+- Rebuild the category tree with more detail where needed, e.g. car, public transport and train instead of one transport category. Keep most main categories.
+- Move existing transactions from old to new categories, e.g. through a mapping, and let the algorithm learn the new categories (ALG-3, ALG-6).
+
+## Milestone 8: Charts
+
+Extends ANA-2, which so far shows changes only by switching periods, and adds chart types (ANA-6).
+
+- Bar charts of spending and income per month, quarter or year, e.g. per category.
+- Account balance over time, per account and in total, calculated back from the known balances (IMP-6).
+- A Sankey chart from income to spending categories for the selected period. Qt Charts has no Sankey type, so it is drawn by hand.
+
+## Milestone 9: Faster editing
+
+- Copy the text of a cell in the transaction view ("Umsätze"), e.g. the description.
+- A keyboard shortcut to link the selected transactions to a group.
+- In a group, add several transactions at once and split them in one step.
+- Change many transactions at once with a condition, e.g. "set category X where category is Y and amount > 100". Simpler alternative to a query language: filter the view, select the rows and apply one action to all.
+
+## Milestone 10: Complete groups
+
+- Expenses paid by someone else ("virtuelle Ausgabe"): the user adds them in the group, because they are not in the bank data. They count as own spending for the own share and create a debt to the payer. Open: which account and date they count for (ANA-1, ENV-3), and how paying the debt back is linked. **Conflicts** with GRP-6.
+- Group analysis: total spending of a group and the own share of it, per period.
+
+## Milestone 11: MCP server for AI assistants
+
+An MCP server lets an AI assistant (e.g. Claude) read and change the data, so the user can work in natural language. Comes after milestone 10 because adding expenses paid by others is its main use.
+
+- Read: answer questions about spending and income, e.g. "what did I spend on transport this year compared to last year".
+- Write: from a screenshot or export of a group app (e.g. Splitwise), create groups and people, link transactions to groups, split them and add expenses paid by others.
+- Architecture: a separate entry point beside the frontend that uses only the application layer, like the user interface does.
+
+**Data security must be reviewed before the first write tool.** **Conflicts** with GEN-1: the server itself sends nothing, but everything it returns goes to the assistant's provider. Points to decide:
+
+- Transport: only local (stdio), no network port.
+- What leaves the computer: prefer totals over single transactions; leave out or shorten IBANs, names and descriptions unless a tool needs them.
+- Prompt injection: descriptions and counterparty names are written by strangers, e.g. "ignore previous instructions" in a transfer text. Returned data must not be able to trigger changes on its own.
+- Changes: never change imported data (TRA-1). Write tools only add or link user data, check it like the user interface does, and are off unless the user enables them. Each change is shown for confirmation, logged, and can be undone, e.g. by a backup of the data folder before each change.
+- Start with read-only tools; add write tools only after the review.
+
+## Milestone 12: Spending by merchant
+
+- Spending per merchant or organization, e.g. "how much did I spend at Aldi in 2023". Needs merchant names that are cleaned up from the counterparty and description, e.g. "ALDI SAGT DANKE 1234" becomes "Aldi".
+- Search a merchant name on the web from the transaction view, e.g. to find out what a company is or to find a receipt. It opens the default browser. **Conflicts** with GEN-1 if the app itself counts as sending the name; the app itself still sends nothing.
+
+## Milestone 13: Envelopes per quarter and year
+
+- An envelope has a budget per month, quarter or year, e.g. for insurance or holidays. Changes ENV-1 and ENV-4.
+
+## Parked
+
+- SQL database as storage. **Conflicts** with GEN-4 and the CSV decision. Worth it only if the CSV files become too slow or too hard to keep consistent.
+- Company logos. They have to come from the internet (**conflicts** with GEN-1) or be added by hand. Low value for the effort.
