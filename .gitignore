@@ -3,6 +3,9 @@ __pycache__/
 *.py[codz]
 *$py.class
 
+#data
+*.csv
+!tests/**/*.csv
 # C extensions
 *.so
 

@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1330" height="1542" viewBox="0 0 1330 1542">
+<rect x="0" y="0" width="1330" height="1542" rx="0" fill="#F7FAF9" stroke="#F7FAF9" stroke-width="1.2"/>
+<text x="24" y="38" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" fill="#172321" font-weight="bold" text-anchor="start">FinanceDashboard architecture</text>
+<text x="1306" y="38" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="normal" text-anchor="end">src/finance_dashboard/  ·  arrows point inward (tests/test_architecture.py)</text>
+<rect x="24" y="64" width="1282" height="62" rx="12" fill="#F3F7F6" stroke="#788A87" stroke-width="1.2" stroke-dasharray="5 4"/>
+<text x="40" y="101" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="13" fill="#506260" font-weight="600" text-anchor="start">start</text>
+<rect x="214" y="75" width="230" height="40" rx="8" fill="#FFFFFF" stroke="#788A87" stroke-width="1.4"/>
+<text x="329.0" y="100.0" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#172321" font-weight="bold" text-anchor="middle">__main__.py</text>
+<rect x="630" y="75" width="280" height="40" rx="8" fill="#FFFFFF" stroke="#788A87" stroke-width="1.4"/>
+<text x="770.0" y="100.0" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#172321" font-weight="bold" text-anchor="middle">composition.py</text>
+<text x="1000" y="92" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#506260" font-weight="normal" text-anchor="start">creates the adapters and</text>
+<text x="1000" y="108" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#506260" font-weight="normal" text-anchor="start">services and connects them</text>
+<rect x="24" y="182" width="530" height="1022" rx="14" fill="#EEF3FB" stroke="#5B7FB8" stroke-width="1.8"/>
+<text x="40" y="208" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#5B7FB8" font-weight="bold" text-anchor="start">frontend/</text>
+<text x="40" y="226" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#506260" font-weight="normal" text-anchor="start">PySide6 user interface, German texts</text>
+<rect x="610" y="182" width="320" height="1022" rx="14" fill="#E6F2F2" stroke="#0F6B73" stroke-width="1.8"/>
+<text x="626" y="208" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#0F6B73" font-weight="bold" text-anchor="start">backend/application/</text>
+<text x="626" y="226" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#506260" font-weight="normal" text-anchor="start">use cases and the ports they need</text>
+<rect x="986" y="182" width="320" height="1022" rx="14" fill="#F6F0FA" stroke="#8A63A8" stroke-width="1.8"/>
+<text x="1002" y="208" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#8A63A8" font-weight="bold" text-anchor="start">backend/adapters/</text>
+<text x="1002" y="226" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#506260" font-weight="normal" text-anchor="start">implementations of the ports</text>
+<rect x="24" y="1268" width="1282" height="178" rx="14" fill="#FBF5E6" stroke="#A07A1E" stroke-width="1.8"/>
+<text x="40" y="1294" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="16" fill="#A07A1E" font-weight="bold" text-anchor="start">backend/domain/</text>
+<text x="40" y="1312" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12" fill="#506260" font-weight="normal" text-anchor="start">data classes and business rules · standard library only, no I/O</text>
+<rect x="40" y="240" width="498" height="40" rx="8" fill="#FFFFFF" stroke="#5B7FB8" stroke-width="1.4"/>
+<text x="289.0" y="265.0" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#172321" font-weight="bold" text-anchor="middle">main_window.py</text>
+<polyline points="289.0,280.0 289.0,300.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="289.0,310 294.0,300.0 284.0,300.0" fill="#788A87"/>
+<rect x="40" y="310" width="498" height="104" rx="8" fill="#FFFFFF" stroke="#5B7FB8" stroke-width="1.2"/>
+<text x="52" y="330" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">views  (*_view.py)</text>
+<rect x="52.0" y="340" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="108.25" y="357.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">accounts</text>
+<rect x="172.5" y="340" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="228.75" y="357.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">transactions</text>
+<rect x="293.0" y="340" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="349.25" y="357.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">unassigned</text>
+<rect x="413.5" y="340" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="469.75" y="357.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">categories</text>
+<rect x="52.0" y="374" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="108.25" y="391.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">analysis</text>
+<rect x="172.5" y="374" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="228.75" y="391.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">envelopes</text>
+<rect x="293.0" y="374" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="349.25" y="391.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">groups</text>
+<polyline points="289.0,414.0 289.0,434.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="289.0,444 294.0,434.0 284.0,434.0" fill="#788A87"/>
+<rect x="40" y="444" width="498" height="138" rx="8" fill="#FFFFFF" stroke="#D3DEDC" stroke-width="1.2"/>
+<text x="52" y="464" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">shared widgets</text>
+<rect x="52.0" y="474" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="128.33333333333331" y="491.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">transaction_actions</text>
+<rect x="212.66666666666666" y="474" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="289.0" y="491.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">transaction_table</text>
+<rect x="373.3333333333333" y="474" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="449.66666666666663" y="491.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">table</text>
+<rect x="52.0" y="508" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="128.33333333333331" y="525.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">category_button</text>
+<rect x="212.66666666666666" y="508" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="289.0" y="525.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">account_filter</text>
+<rect x="373.3333333333333" y="508" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="449.66666666666663" y="525.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">message_area</text>
+<rect x="52.0" y="542" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="128.33333333333331" y="559.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">view</text>
+<rect x="212.66666666666666" y="542" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="289.0" y="559.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">background</text>
+<polyline points="198.0,582.0 198.0,602.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="198.0,612 203.0,602.0 193.0,602.0" fill="#788A87"/>
+<rect x="40" y="612" width="316" height="172" rx="8" fill="#FFFFFF" stroke="#D3DEDC" stroke-width="1.2"/>
+<text x="52" y="632" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">dialogs  (*_dialog.py, base: dialogs.py)</text>
+<rect x="52.0" y="642" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="659.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">import</text>
+<rect x="152.0" y="642" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="659.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">account</text>
+<rect x="252.0" y="642" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="298.0" y="659.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">name</text>
+<rect x="52.0" y="676" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="693.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">envelope</text>
+<rect x="152.0" y="676" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="693.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">share</text>
+<rect x="252.0" y="676" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="298.0" y="693.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">repayment</text>
+<rect x="52.0" y="710" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="727.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">refund</text>
+<rect x="152.0" y="710" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="727.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">deduction</text>
+<rect x="252.0" y="710" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="298.0" y="727.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">split</text>
+<rect x="52.0" y="744" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="761.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">settlement</text>
+<rect x="152.0" y="744" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="761.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">dialogs.py</text>
+<rect x="368" y="612" width="170" height="172" rx="8" fill="#FFFFFF" stroke="#D3DEDC" stroke-width="1.2"/>
+<text x="380" y="632" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">charts/  (ANA-6)</text>
+<rect x="380.0" y="642" width="146.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="453.0" y="659.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">__init__</text>
+<rect x="380.0" y="676" width="146.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="453.0" y="693.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">pie</text>
+<polyline points="289.0,784.0 289.0,804.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="289.0,814 294.0,804.0 284.0,804.0" fill="#788A87"/>
+<rect x="40" y="814" width="498" height="138" rx="8" fill="#FFFFFF" stroke="#D3DEDC" stroke-width="1.2"/>
+<text x="52" y="834" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">presenters/  (table rows and texts, no widgets)</text>
+<rect x="52.0" y="844" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="108.25" y="861.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">accounts</text>
+<rect x="172.5" y="844" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="228.75" y="861.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">analysis</text>
+<rect x="293.0" y="844" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="349.25" y="861.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">categories</text>
+<rect x="413.5" y="844" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="469.75" y="861.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">columns</text>
+<rect x="52.0" y="878" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="108.25" y="895.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">envelopes</text>
+<rect x="172.5" y="878" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="228.75" y="895.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">formatting</text>
+<rect x="293.0" y="878" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="349.25" y="895.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">imports</text>
+<rect x="413.5" y="878" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="469.75" y="895.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">refunds</text>
+<rect x="52.0" y="912" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="108.25" y="929.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">sharing</text>
+<rect x="172.5" y="912" width="112.5" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="228.75" y="929.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">transactions</text>
+<polyline points="198.0,952.0 198.0,972.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="198.0,982 203.0,972.0 193.0,972.0" fill="#788A87"/>
+<rect x="40" y="982" width="316" height="206" rx="8" fill="#FFFFFF" stroke="#5B7FB8" stroke-width="1.2"/>
+<text x="52" y="1002" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">design/  (design system)</text>
+<rect x="52.0" y="1012" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="1029.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">tokens</text>
+<rect x="152.0" y="1012" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="1029.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">theme</text>
+<rect x="252.0" y="1012" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="298.0" y="1029.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">stylesheet</text>
+<rect x="52.0" y="1046" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="1063.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">controls</text>
+<rect x="152.0" y="1046" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="1063.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">display</text>
+<rect x="252.0" y="1046" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="298.0" y="1063.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">navigation</text>
+<rect x="52.0" y="1080" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="1097.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">tables</text>
+<rect x="152.0" y="1080" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="1097.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">charts</text>
+<rect x="252.0" y="1080" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="298.0" y="1097.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">dialogs</text>
+<rect x="52.0" y="1114" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="98.0" y="1131.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">formatting</text>
+<rect x="152.0" y="1114" width="92.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="198.0" y="1131.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">icons</text>
+<rect x="368" y="982" width="170" height="206" rx="8" fill="#FFFFFF" stroke="#D3DEDC" stroke-width="1.2"/>
+<text x="380" y="1002" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">gallery/</text>
+<rect x="380.0" y="1012" width="146.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="453.0" y="1029.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">window</text>
+<rect x="380.0" y="1046" width="146.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="453.0" y="1063.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">component_pages</text>
+<rect x="380.0" y="1080" width="146.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="453.0" y="1097.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">finance_pages</text>
+<rect x="380.0" y="1114" width="146.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="453.0" y="1131.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">samples</text>
+<rect x="380.0" y="1148" width="146.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="453.0" y="1165.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">layout</text>
+<rect x="626" y="240" width="288" height="52" rx="8" fill="#FFFFFF" stroke="#0F6B73" stroke-width="1.4"/>
+<text x="770.0" y="263.0" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#172321" font-weight="bold" text-anchor="middle">services.py</text>
+<text x="770.0" y="280.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#506260" font-weight="normal" text-anchor="middle">all use cases in one object</text>
+<polyline points="770.0,292.0 770.0,411.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="770.0,421.0 775.0,411.0 765.0,411.0" fill="#788A87"/>
+<rect x="626" y="421.0" width="288" height="206" rx="8" fill="#FFFFFF" stroke="#0F6B73" stroke-width="1.2"/>
+<text x="638" y="441.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">use cases  (*_service.py)</text>
+<rect x="638.0" y="451.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="468.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">account</text>
+<rect x="774.0" y="451.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="838.0" y="468.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">import</text>
+<rect x="638.0" y="485.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="502.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">category</text>
+<rect x="774.0" y="485.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="838.0" y="502.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">categorization</text>
+<rect x="638.0" y="519.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="536.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">analysis</text>
+<rect x="774.0" y="519.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="838.0" y="536.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">envelope</text>
+<rect x="638.0" y="553.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="570.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">refund</text>
+<rect x="774.0" y="553.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="838.0" y="570.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">deduction</text>
+<rect x="638.0" y="587.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="604.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">sharing</text>
+<polyline points="770.0,627.0 770.0,746.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="770.0,756.0 775.0,746.0 765.0,746.0" fill="#788A87"/>
+<rect x="626" y="756.0" width="288" height="52" rx="8" fill="#D6EAEB" stroke="#0F6B73" stroke-width="1.4"/>
+<text x="770.0" y="779.0" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#172321" font-weight="bold" text-anchor="middle">ledger_service.py</text>
+<text x="770.0" y="796.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#506260" font-weight="normal" text-anchor="middle">own shares, refunds, settlement dates</text>
+<polyline points="770.0,808.0 770.0,927.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="770.0,937.0 775.0,927.0 765.0,927.0" fill="#788A87"/>
+<rect x="626" y="937.0" width="288" height="52" rx="8" fill="#FFFFFF" stroke="#0F6B73" stroke-width="1.4"/>
+<text x="770.0" y="960.0" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13.5" fill="#172321" font-weight="bold" text-anchor="middle">ports.py</text>
+<text x="770.0" y="977.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#506260" font-weight="normal" text-anchor="middle">interfaces: repository, formats, categorizers</text>
+<rect x="626" y="1118.0" width="288" height="70" rx="8" fill="#FFFFFF" stroke="#D3DEDC" stroke-width="1.2"/>
+<text x="638" y="1138.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">shared</text>
+<rect x="638.0" y="1148.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="1165.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">settings</text>
+<rect x="774.0" y="1148.0" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="838.0" y="1165.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">errors</text>
+<rect x="1002" y="240" width="288" height="172" rx="8" fill="#FFFFFF" stroke="#8A63A8" stroke-width="1.2"/>
+<text x="1014" y="260" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">formats/  (bank exports, IMP-3)</text>
+<rect x="1014.0" y="270" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="287.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">gls_bank</text>
+<rect x="1014.0" y="304" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="321.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">gls_bank_2021</text>
+<rect x="1014.0" y="338" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="355.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">gls_bank_category</text>
+<rect x="1014.0" y="372" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="389.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">trade_republic</text>
+<rect x="1002" y="566.6666666666666" width="288" height="104" rx="8" fill="#FFFFFF" stroke="#8A63A8" stroke-width="1.2"/>
+<text x="1014" y="586.6666666666666" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">categorizers/  (ALG-5)</text>
+<rect x="1014.0" y="596.6666666666666" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="614.1666666666666" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">known_counterparty</text>
+<rect x="1014.0" y="630.6666666666666" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="648.1666666666666" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">word_statistics</text>
+<rect x="1002" y="825.3333333333333" width="288" height="104" rx="8" fill="#FFFFFF" stroke="#8A63A8" stroke-width="1.2"/>
+<text x="1014" y="845.3333333333333" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">storage/  (CSV files, GEN-4)</text>
+<rect x="1014.0" y="855.3333333333333" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="872.8333333333333" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">csv_repository</text>
+<rect x="1014.0" y="889.3333333333333" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="906.8333333333333" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">codecs</text>
+<rect x="1002" y="1084.0" width="288" height="104" rx="8" fill="#FFFFFF" stroke="#D3DEDC" stroke-width="1.2"/>
+<text x="1014" y="1104.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">helpers  (adapters/*.py)</text>
+<rect x="1014.0" y="1114.0" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="1131.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">csv_statements</text>
+<rect x="1014.0" y="1148.0" width="264.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1146.0" y="1165.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">plugins</text>
+<rect x="40" y="1326" width="498" height="104" rx="8" fill="#FFFFFF" stroke="#A07A1E" stroke-width="1.2"/>
+<text x="52" y="1346" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">categories and analysis</text>
+<rect x="52.0" y="1356" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="128.33333333333331" y="1373.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">categories</text>
+<rect x="212.66666666666666" y="1356" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="289.0" y="1373.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">analysis</text>
+<rect x="373.3333333333333" y="1356" width="152.66666666666666" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="449.66666666666663" y="1373.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">envelopes</text>
+<rect x="626" y="1326" width="288" height="104" rx="8" fill="#FFFFFF" stroke="#A07A1E" stroke-width="1.2"/>
+<text x="638" y="1346" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">ledger: own shares and links</text>
+<rect x="638.0" y="1356" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="1373.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">ledger</text>
+<rect x="774.0" y="1356" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="838.0" y="1373.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">refunds</text>
+<rect x="638.0" y="1390" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="702.0" y="1407.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">deductions</text>
+<rect x="774.0" y="1390" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="838.0" y="1407.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">sharing</text>
+<rect x="1002" y="1326" width="288" height="104" rx="8" fill="#FFFFFF" stroke="#A07A1E" stroke-width="1.2"/>
+<text x="1014" y="1346" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="600" text-anchor="start">imported data</text>
+<rect x="1014.0" y="1356" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1078.0" y="1373.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">statements</text>
+<rect x="1150.0" y="1356" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1214.0" y="1373.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">transactions</text>
+<rect x="1014.0" y="1390" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1078.0" y="1407.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">accounts</text>
+<rect x="1150.0" y="1390" width="128.0" height="26" rx="6" fill="#F3F7F6" stroke="#D3DEDC" stroke-width="1"/>
+<text x="1214.0" y="1407.5" font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="13" fill="#172321" font-weight="normal" text-anchor="middle">transfers</text>
+<polyline points="538.0,1378.0 616.0,1378.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="626,1378.0 616.0,1373.0 616.0,1383.0" fill="#788A87"/>
+<polyline points="914.0,1378.0 992.0,1378.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="1002,1378.0 992.0,1373.0 992.0,1383.0" fill="#788A87"/>
+<polyline points="444.0,95.0 620.0,95.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="630,95.0 620.0,90.0 620.0,100.0" fill="#788A87"/>
+<polyline points="404.0,115.0 404.0,230.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="404,240 409.0,230.0 399.0,230.0" fill="#788A87"/>
+<polyline points="770.0,115.0 770.0,230.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="770.0,240 775.0,230.0 765.0,230.0" fill="#788A87"/>
+<polyline points="910.0,95.0 958.0,95.0 958.0,212.0 976.0,212.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="986,212 976.0,207.0 976.0,217.0" fill="#788A87"/>
+<polyline points="554.0,524.0 600.0,524.0" fill="none" stroke="#172321" stroke-width="1.6"/>
+<polygon points="610,524.0 600.0,519.0 600.0,529.0" fill="#172321"/>
+<text x="582.0" y="516.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#506260" font-weight="normal" text-anchor="middle">calls</text>
+<polyline points="1002,326.0 958.0,326.0" fill="none" stroke="#0F6B73" stroke-width="1.6" stroke-dasharray="6 4"/>
+<polyline points="1002,618.6666666666666 958.0,618.6666666666666" fill="none" stroke="#0F6B73" stroke-width="1.6" stroke-dasharray="6 4"/>
+<polyline points="1002,877.3333333333333 958.0,877.3333333333333" fill="none" stroke="#0F6B73" stroke-width="1.6" stroke-dasharray="6 4"/>
+<polyline points="958.0,326.0 958.0,963.0" fill="none" stroke="#0F6B73" stroke-width="1.6" stroke-dasharray="6 4"/>
+<polyline points="958.0,963.0 924.0,963.0" fill="none" stroke="#0F6B73" stroke-width="1.6" stroke-dasharray="6 4"/>
+<polygon points="914,963.0 924.0,968.0 924.0,958.0" fill="#0F6B73"/>
+<polyline points="289.0,1204.0 289.0,1258.0" fill="none" stroke="#172321" stroke-width="1.6"/>
+<polygon points="289.0,1268 294.0,1258.0 284.0,1258.0" fill="#172321"/>
+<text x="297.0" y="1240.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#506260" font-weight="normal" text-anchor="start">uses</text>
+<polyline points="770.0,1204.0 770.0,1258.0" fill="none" stroke="#172321" stroke-width="1.6"/>
+<polygon points="770.0,1268 775.0,1258.0 765.0,1258.0" fill="#172321"/>
+<text x="778.0" y="1240.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#506260" font-weight="normal" text-anchor="start">uses</text>
+<polyline points="1146.0,1204.0 1146.0,1258.0" fill="none" stroke="#172321" stroke-width="1.6"/>
+<polygon points="1146.0,1268 1151.0,1258.0 1141.0,1258.0" fill="#172321"/>
+<text x="1154.0" y="1240.0" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="11.5" fill="#506260" font-weight="normal" text-anchor="start">uses</text>
+<polyline points="24.0,1472.0 60.0,1472.0" fill="none" stroke="#172321" stroke-width="1.6"/>
+<polygon points="70,1472 60.0,1467.0 60.0,1477.0" fill="#172321"/>
+<text x="80" y="1476" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="normal" text-anchor="start">depends on (imports, calls)</text>
+<polyline points="294.0,1472.0 330.0,1472.0" fill="none" stroke="#0F6B73" stroke-width="1.6" stroke-dasharray="6 4"/>
+<polygon points="340,1472 330.0,1467.0 330.0,1477.0" fill="#0F6B73"/>
+<text x="350" y="1476" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="normal" text-anchor="start">implements an interface from ports.py</text>
+<polyline points="644.0,1472.0 680.0,1472.0" fill="none" stroke="#788A87" stroke-width="1.6"/>
+<polygon points="690,1472 680.0,1467.0 680.0,1477.0" fill="#788A87"/>
+<text x="700" y="1476" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="normal" text-anchor="start">inside a layer: the upper block uses the lower one</text>
+<text x="24" y="1504" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="12.5" fill="#506260" font-weight="normal" text-anchor="start">Chips are modules (.py omitted). Formats and categorizers are found automatically by plugins.py; the frontend never imports adapters.</text>
+</svg>
